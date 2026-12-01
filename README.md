@@ -40,7 +40,7 @@ Without a key, purchases are disabled and a development-only "Pro" toggle appear
 Finishing onboarding opens this paywall for anyone who is not already Pro. Close, Not now, and the sheet dismiss leave the person on the free plan.
 
 ## OneSignal
-`react-native-onesignal` and `onesignal-expo-plugin` are configured in `app.json`. Startup reads `EXPO_PUBLIC_ONESIGNAL_APP_ID`, then `expo.extra.oneSignalAppId`. A missing value or `PENDING` skips initialization. The real App ID can be added later without another code change. The plugin does not request notification permission on launch.
+`react-native-onesignal` and `onesignal-expo-plugin` are configured in `app.json`. Startup reads `EXPO_PUBLIC_ONESIGNAL_APP_ID`, then `expo.extra.oneSignalAppId`. Both are set to the Stargaze OneSignal App ID. A missing value or `PENDING` still skips initialization. The plugin does not request notification permission on launch.
 
 ## Must be checked on a real iPhone (could not be tested without a device)
 - **Tilt direction.** Altitude is derived from the gravity vector. If the map moves the wrong way when you tilt up or down, switch on Settings > "Flip tilt direction", then change the default in `src/lib/orientation.ts`.
