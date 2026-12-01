@@ -1,7 +1,16 @@
-import Purchases, { LOG_LEVEL, type CustomerInfo } from 'react-native-purchases';
+import Purchases, {
+  INTRO_ELIGIBILITY_STATUS,
+  LOG_LEVEL,
+  PURCHASES_ERROR_CODE,
+  type CustomerInfo,
+  type PurchasesPackage,
+} from 'react-native-purchases';
 import RevenueCatUI from 'react-native-purchases-ui';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Alert, Modal, Platform, View } from 'react-native';
+import { Alert, Modal, Platform } from 'react-native';
+import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
+import { PaywallScreen } from '../components/Paywall';
+import type { Eligibility, OfferStatus, RawPackage } from './paywall';
 
 /** Entitlement identifier configured in the RevenueCat dashboard. */
 export const PRO_ENTITLEMENT = 'pro';
@@ -24,16 +33,55 @@ const ProContext = createContext<ProContextValue | null>(null);
 
 const hasPro = (info: CustomerInfo) => info.entitlements.active[PRO_ENTITLEMENT] !== undefined;
 
+function isCancelled(error: unknown): boolean {
+  const err = error as { userCancelled?: boolean | null; code?: string };
+  return !!err?.userCancelled || err?.code === PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR;
+}
+
+function eligibilityFrom(status: INTRO_ELIGIBILITY_STATUS): Eligibility {
+  if (status === INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_ELIGIBLE) return 'eligible';
+  if (status === INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_INELIGIBLE) return 'ineligible';
+  if (status === INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_NO_INTRO_OFFER_EXISTS) return 'none';
+  return 'unknown';
+}
+
+/** Keeps the store product id that RevenueCat already attached to the package. */
+function toRaw(pkg: PurchasesPackage): RawPackage {
+  return {
+    identifier: pkg.identifier,
+    packageType: pkg.packageType,
+    product: {
+      identifier: pkg.product.identifier,
+      priceString: pkg.product.priceString,
+      price: pkg.product.price,
+      title: pkg.product.title,
+      introPrice: pkg.product.introPrice
+        ? {
+            price: pkg.product.introPrice.price,
+            periodNumberOfUnits: pkg.product.introPrice.periodNumberOfUnits,
+            periodUnit: pkg.product.introPrice.periodUnit,
+          }
+        : null,
+    },
+  };
+}
+
 export function ProProvider({ children }: { children: ReactNode }) {
   const unconfigured = Platform.OS !== 'ios' || IOS_KEY.length === 0;
   const [isPro, setIsPro] = useState(false);
   const [ready, setReady] = useState(unconfigured);
   const [paywallOpen, setPaywallOpen] = useState(false);
+  const [packages, setPackages] = useState<PurchasesPackage[]>([]);
+  const [offerStatus, setOfferStatus] = useState<OfferStatus>('loading');
+  const [eligibility, setEligibility] = useState<Record<string, Eligibility>>({});
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false);
   const paywallDone = useRef<((bought: boolean) => void) | null>(null);
 
   /** Closes the paywall and settles the pending openPaywall() call. Safe to call twice. */
   const closePaywall = useCallback((bought: boolean) => {
     setPaywallOpen(false);
+    setBusy(false);
     paywallDone.current?.(bought);
     paywallDone.current = null;
   }, []);
@@ -59,7 +107,13 @@ export function ProProvider({ children }: { children: ReactNode }) {
       } catch (e) {
         console.warn('RevenueCat setup failed', e);
       } finally {
-        if (active) setReady(true);
+        if (active) {
+          setReady(true);
+          // Configure finishing can race an already-open paywall. Start a fresh
+          // offerings fetch once the SDK is ready.
+          setOfferStatus('loading');
+          setAttempt((n) => n + 1);
+        }
       }
     })();
     return () => {
@@ -67,21 +121,80 @@ export function ProProvider({ children }: { children: ReactNode }) {
     };
   }, [unconfigured, closePaywall]);
 
+  useEffect(() => {
+    if (!paywallOpen || unconfigured) return;
+    let active = true;
+    (async () => {
+      try {
+        const offerings = await Purchases.getOfferings();
+        const available = offerings.current?.availablePackages ?? [];
+        if (!active) return;
+        setPackages(available);
+        if (available.length === 0) {
+          setOfferStatus('unavailable');
+          return;
+        }
+        const ids = available.map((pkg) => pkg.product.identifier);
+        try {
+          const result = await Purchases.checkTrialOrIntroductoryPriceEligibility(ids);
+          if (!active) return;
+          const next: Record<string, Eligibility> = {};
+          for (const id of ids) {
+            const row = result[id];
+            if (row) next[id] = eligibilityFrom(row.status);
+          }
+          setEligibility(next);
+        } catch (e) {
+          console.warn('Trial eligibility check failed', e);
+        }
+        if (active) setOfferStatus('ready');
+      } catch (e) {
+        console.warn('Offerings failed', e);
+        if (active) {
+          setPackages([]);
+          setOfferStatus('unavailable');
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [paywallOpen, unconfigured, attempt]);
+
   const openPaywall = useCallback(async (source = 'unknown') => {
     if (unconfigured) {
-      Alert.alert('Purchases not set up', 'Add EXPO_PUBLIC_RC_IOS_KEY (see .env.example) and build a development client to test the RevenueCat paywall.');
+      Alert.alert('Purchases not set up', 'Add EXPO_PUBLIC_RC_IOS_KEY (see .env.example) and build a development client to test the paywall.');
       return false;
     }
     // Lets RevenueCat segment conversions by where the paywall was opened from.
     Purchases.setAttributes({ paywall_source: source });
-    // The paywall is hosted in our own modal so it always closes the moment a
-    // purchase or restore succeeds, instead of waiting on the native sheet.
+    // Our modal closes as soon as a purchase or restore reports Pro, instead of
+    // waiting on the native RevenueCat sheet.
     paywallDone.current?.(false);
+    setOfferStatus('loading');
     return new Promise<boolean>((resolve) => {
       paywallDone.current = resolve;
       setPaywallOpen(true);
     });
   }, [unconfigured]);
+
+  const purchasePlan = useCallback(async (productIdentifier: string) => {
+    const pkg = packages.find((item) => item.product.identifier === productIdentifier);
+    if (!pkg) {
+      Alert.alert('App Store unavailable', "Prices couldn't be loaded. Check your connection and try again.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const { customerInfo } = await Purchases.purchasePackage(pkg);
+      setIsPro(hasPro(customerInfo));
+      closePaywall(true);
+    } catch (e) {
+      if (!isCancelled(e)) Alert.alert('Purchase not completed', 'Nothing was charged. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }, [packages, closePaywall]);
 
   const restore = useCallback(async () => {
     if (unconfigured) return;
@@ -92,6 +205,23 @@ export function ProProvider({ children }: { children: ReactNode }) {
     }
   }, [unconfigured]);
 
+  const restoreFromPaywall = useCallback(async () => {
+    if (unconfigured || busy) return;
+    setBusy(true);
+    try {
+      const info = await Purchases.restorePurchases();
+      const pro = hasPro(info);
+      setIsPro(pro);
+      if (pro) closePaywall(true);
+      else Alert.alert('Nothing to restore', 'No Stargaze Pro purchase was found for this Apple ID.');
+    } catch (e) {
+      console.warn('Restore failed', e);
+      Alert.alert('Restore failed', 'Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }, [unconfigured, busy, closePaywall]);
+
   const manageSubscription = useCallback(async () => {
     if (unconfigured) return;
     try {
@@ -101,6 +231,8 @@ export function ProProvider({ children }: { children: ReactNode }) {
     }
   }, [unconfigured]);
 
+  const rawPackages = useMemo(() => packages.map(toRaw), [packages]);
+
   const value = useMemo<ProContextValue>(
     () => ({ isPro, ready, unconfigured, openPaywall, restore, manageSubscription, devTogglePro: () => setIsPro((p) => !p) }),
     [isPro, ready, unconfigured, openPaywall, restore, manageSubscription],
@@ -108,24 +240,34 @@ export function ProProvider({ children }: { children: ReactNode }) {
   return (
     <ProContext.Provider value={value}>
       {children}
-      <Modal visible={paywallOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => closePaywall(false)}>
-        <View style={{ flex: 1, backgroundColor: '#070b1e' }}>
-          {paywallOpen && (
-            <RevenueCatUI.Paywall
-              options={{ displayCloseButton: true }}
-              onPurchaseCompleted={({ customerInfo }) => {
-                setIsPro(hasPro(customerInfo));
-                closePaywall(true);
+      <Modal
+        visible={paywallOpen}
+        animationType="slide"
+        presentationStyle="fullScreen"
+        statusBarTranslucent
+        onRequestClose={() => closePaywall(false)}
+      >
+        <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+          {paywallOpen ? (
+            <PaywallScreen
+              packages={rawPackages}
+              status={offerStatus === 'loading' && rawPackages.length > 0 ? 'ready' : offerStatus}
+              eligibility={eligibility}
+              busy={busy}
+              onPurchase={(productIdentifier) => {
+                void purchasePlan(productIdentifier);
               }}
-              onRestoreCompleted={({ customerInfo }) => {
-                const pro = hasPro(customerInfo);
-                setIsPro(pro);
-                if (pro) closePaywall(true);
+              onRestore={() => {
+                void restoreFromPaywall();
+              }}
+              onRetry={() => {
+                setOfferStatus('loading');
+                setAttempt((n) => n + 1);
               }}
               onDismiss={() => closePaywall(false)}
             />
-          )}
-        </View>
+          ) : null}
+        </SafeAreaProvider>
       </Modal>
     </ProContext.Provider>
   );
