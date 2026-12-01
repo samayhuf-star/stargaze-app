@@ -10,7 +10,11 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.samay.stargaze",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "UIBackgroundModes": ["remote-notification"]
+      },
+      "entitlements": {
+        "aps-environment": "production"
       }
     },
     "android": {
@@ -26,6 +30,13 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      [
+        "onesignal-expo-plugin",
+        {
+          "mode": "production",
+          "disableLocation": true
+        }
+      ],
       "expo-router",
       [
         "expo-camera",
@@ -60,7 +71,8 @@
     "extra": {
       "eas": {
         "projectId": "0c2d74e9-045e-4171-813e-9912426a9c2c"
-      }
+      },
+      "oneSignalAppId": "PENDING"
     }
   }
 }

@@ -31,14 +31,23 @@ const PRO = ['Everything in Free', 'About 2,850 stars (to magnitude 5.5)', '110 
 export default function Onboarding() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { openPaywall } = usePro();
+  const { isPro, openPaywall } = usePro();
   const [index, setIndex] = useState(0);
   const [granted, setGranted] = useState(false);
   const list = useRef<FlatList<Page>>(null);
+  const finishing = useRef(false);
 
   const finish = async () => {
-    await writeJson('onboarded-v1', true);
-    router.replace('/');
+    if (finishing.current) return;
+    finishing.current = true;
+    try {
+      await writeJson('onboarded-v1', true);
+      // Paywall is part of finishing onboarding for anyone who is not already Pro.
+      if (!isPro) await openPaywall('onboarding');
+      router.replace('/');
+    } finally {
+      finishing.current = false;
+    }
   };
   const next = () => {
     Haptics.selectionAsync();
@@ -55,11 +64,6 @@ export default function Onboarding() {
     setGranted(true);
     next();
   };
-  const tryPro = async () => {
-    await openPaywall();
-    await finish();
-  };
-
   const onViewable = useCallback(({ viewableItems }: { viewableItems: { index?: number | null }[] }) => {
     if (viewableItems[0]?.index != null) setIndex(viewableItems[0].index);
   }, []);
@@ -114,7 +118,7 @@ export default function Onboarding() {
                   <PlanCard title="Free" items={FREE} />
                   <PlanCard title="Pro" items={PRO} highlight />
                 </View>
-                <Text style={styles.fine}>7-day free trial on Pro, cancel any time in Settings.</Text>
+                <Text style={styles.fine}>Weekly, Monthly, and Yearly include a 7-day free trial, then renew until you cancel. Lifetime is a one-time purchase.</Text>
               </View>
             )}
           </View>
@@ -136,12 +140,7 @@ export default function Onboarding() {
             </Pressable>
           </>
         ) : last ? (
-          <>
-            <Button label="Try Stargaze Pro free" onPress={tryPro} />
-            <Pressable onPress={finish} hitSlop={10} accessibilityRole="button">
-              <Text style={styles.link}>Continue with Free</Text>
-            </Pressable>
-          </>
+          <Button label="Continue" onPress={finish} />
         ) : (
           <Button label="Next" onPress={next} />
         )}

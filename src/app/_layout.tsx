@@ -1,9 +1,18 @@
+import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { initOneSignal, resolveOneSignalAppId } from '../lib/onesignal';
 import { ProProvider } from '../lib/purchases';
 
 export default function RootLayout() {
+  useEffect(() => {
+    const extra = Constants.expoConfig?.extra;
+    const fromExtra = extra && typeof extra.oneSignalAppId === 'string' ? extra.oneSignalAppId : null;
+    void initOneSignal(resolveOneSignalAppId(process.env.EXPO_PUBLIC_ONESIGNAL_APP_ID, fromExtra));
+  }, []);
+
   return (
     <SafeAreaProvider>
       <ProProvider>

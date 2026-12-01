@@ -24,9 +24,23 @@ Expo Go will not work for purchases (native RevenueCat module). Use a developmen
 
 ## RevenueCat setup
 1. Create an entitlement with identifier `pro` (see `PRO_ENTITLEMENT` in `src/lib/purchases.tsx`).
-2. Create products, an offering, and attach a paywall in the RevenueCat dashboard. The app shows that paywall with `RevenueCatUI.presentPaywall()`.
+2. Create four products and attach them to the current offering. The paywall matches RevenueCat package types (`$rc_weekly`, `$rc_monthly`, `$rc_annual`, `$rc_lifetime`). Product ids, if you are creating them:
+
+   | Plan | Price | Trial | Suggested product id |
+   |---|---|---|---|
+   | Weekly | $2.99/week | 7 days | `com.samay.stargaze.pro.weekly` |
+   | Monthly | $5.99/month | 7 days | `com.samay.stargaze.pro.monthly` |
+   | Yearly | $29.99/year | 7 days | `com.samay.stargaze.pro.yearly` |
+   | Lifetime | $39.99 once | none | `com.samay.stargaze.pro.lifetime` |
+
+   The paywall reads localized prices from the offering and falls back to the prices above when the store price is missing. Weekly, Monthly, and Yearly show a 7-day free trial unless the store intro price says otherwise.
 3. Put the public iOS SDK key in `EXPO_PUBLIC_RC_IOS_KEY`.
-Without a key, purchases are disabled and a development-only "Pro" toggle appears in Settings.
+Without a key, purchases are disabled and a development-only "Pro" toggle appears in Settings. The paywall still shows, with the fallback prices.
+
+Finishing onboarding opens this paywall for anyone who is not already Pro. Close, Not now, and the sheet dismiss leave the person on the free plan.
+
+## OneSignal
+`react-native-onesignal` and `onesignal-expo-plugin` are configured in `app.json`. Startup reads `EXPO_PUBLIC_ONESIGNAL_APP_ID`, then `expo.extra.oneSignalAppId`. A missing value or `PENDING` skips initialization. The real App ID can be added later without another code change. The plugin does not request notification permission on launch.
 
 ## Must be checked on a real iPhone (could not be tested without a device)
 - **Tilt direction.** Altitude is derived from the gravity vector. If the map moves the wrong way when you tilt up or down, switch on Settings > "Flip tilt direction", then change the default in `src/lib/orientation.ts`.
