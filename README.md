@@ -24,7 +24,7 @@ Expo Go will not work for purchases (native RevenueCat module). Use a developmen
 
 ## RevenueCat setup
 1. Create an entitlement with identifier `pro` (see `PRO_ENTITLEMENT` in `src/lib/purchases.tsx`).
-2. Create products, an offering, and attach a paywall in the RevenueCat dashboard. The app shows that paywall with `RevenueCatUI.presentPaywall()`.
+2. Create products and a current offering in the RevenueCat dashboard (entitlement `pro`). The in-app paywall lists that offering and purchases the package StoreKit returns, so product IDs stay the ones configured in App Store Connect. Customer Center is still `RevenueCatUI.presentCustomerCenter()`.
 3. Put the public iOS SDK key in `EXPO_PUBLIC_RC_IOS_KEY`.
 Without a key, purchases are disabled and a development-only "Pro" toggle appears in Settings.
 
