@@ -12,7 +12,8 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       },
-      "entitlements": {}
+      "entitlements": {},
+      "buildNumber": "12"
     },
     "android": {
       "adaptiveIcon": {
