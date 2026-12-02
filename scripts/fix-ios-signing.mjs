@@ -48,9 +48,10 @@ const storeOf = (c) => c?.iosAppBuildCredentialsList.find((x) => x.iosDistributi
 const main = credFor(MAIN);
 if (!main) throw new Error(`No iOS credentials for ${MAIN}`);
 const now = Date.now();
-const valid = (d) => d && new Date(d.validityNotAfter).getTime() > now && d.developerPortalIdentifier;
+// The app target's own certificate signs every good build, so it is used for the extension too.
+const valid = (d) => d && new Date(d.validityNotAfter).getTime() > now;
 const cert = [storeOf(main)?.distributionCertificate, ...app.iosAppCredentials.map((c) => storeOf(c)?.distributionCertificate)].find(valid);
-if (!cert) throw new Error('No valid distribution certificate known to the Apple portal');
+if (!cert) throw new Error('No unexpired distribution certificate on this project');
 console.log(`\nUsing distribution cert ${cert.serialNumber} (portal ${cert.developerPortalIdentifier}, team ${cert.appleTeam?.appleTeamIdentifier})`);
 
 const { account: { byName: acct } } = await gql(`query($n: String!) { account { byName(accountName: $n) {
