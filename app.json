@@ -11,7 +11,9 @@
       "bundleIdentifier": "com.samay.stargaze",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "UIBackgroundModes": ["remote-notification"]
+        "UIBackgroundModes": [
+          "remote-notification"
+        ]
       },
       "entitlements": {
         "aps-environment": "production"
@@ -30,13 +32,6 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      [
-        "onesignal-expo-plugin",
-        {
-          "mode": "production",
-          "disableLocation": true
-        }
-      ],
       "expo-router",
       [
         "expo-camera",
