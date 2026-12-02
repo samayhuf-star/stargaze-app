@@ -8,12 +8,12 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ProProvider>
         <StatusBar style="light" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#03050d' } }}>
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#05070E' } }}>
           <Stack.Screen name="index" />
           <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
           <Stack.Screen
             name="privacy"
-            options={{ presentation: 'modal', headerShown: true, title: 'Privacy Policy', headerStyle: { backgroundColor: '#080c1a' }, headerTintColor: '#e8efff' }}
+            options={{ presentation: 'modal', headerShown: true, title: 'Privacy Policy', headerStyle: { backgroundColor: '#0A0F1F' }, headerTintColor: '#F5F8FF' }}
           />
           <Stack.Screen
             name="tonight"
@@ -21,8 +21,8 @@ export default function RootLayout() {
               presentation: 'modal',
               headerShown: true,
               title: 'Tonight',
-              headerStyle: { backgroundColor: '#080c1a' },
-              headerTintColor: '#e8efff',
+              headerStyle: { backgroundColor: '#0A0F1F' },
+              headerTintColor: '#F5F8FF',
             }}
           />
         </Stack>

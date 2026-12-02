@@ -6,7 +6,7 @@ import { usePro } from '../lib/purchases';
 import { tonightPlanner } from '../sky/engine';
 import { loadIssTle, makeSatrec, nextIssPass, type IssPass } from '../sky/satellite';
 import { upcomingShowers } from '../sky/showers';
-import { COLORS } from '../sky/theme';
+import { NV } from '../sky/theme';
 
 const fmt = (d: Date | null) => (d ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—');
 
@@ -83,13 +83,13 @@ export default function Tonight() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#080c1a' },
-  center: { flex: 1, backgroundColor: '#080c1a', alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 },
-  title: { color: COLORS.text, fontSize: 20, fontWeight: '800', textAlign: 'center' },
-  muted: { color: COLORS.muted, fontSize: 13, textAlign: 'left' },
-  row: { flexDirection: 'row', backgroundColor: COLORS.panel, borderRadius: 14, borderWidth: 1, borderColor: COLORS.panelBorder, padding: 14, gap: 10 },
-  name: { color: COLORS.text, fontSize: 16, fontWeight: '700' },
-  time: { color: COLORS.text, fontSize: 13 },
-  button: { backgroundColor: COLORS.accent, borderRadius: 22, paddingHorizontal: 26, paddingVertical: 12 },
-  buttonText: { color: '#04101f', fontWeight: '800', fontSize: 15 },
+  root: { flex: 1, backgroundColor: NV.bg },
+  center: { flex: 1, backgroundColor: NV.bg, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 },
+  title: { color: NV.text, fontSize: 22, fontWeight: '800', textAlign: 'center' },
+  muted: { color: NV.muted, fontSize: 13, textAlign: 'left', lineHeight: 18 },
+  row: { flexDirection: 'row', backgroundColor: NV.raised, borderRadius: 16, borderWidth: 1, borderColor: NV.glassBorder, padding: 14, gap: 10 },
+  name: { color: NV.text, fontSize: 16, fontWeight: '800' },
+  time: { color: NV.accent, fontSize: 13, fontWeight: '700' },
+  button: { backgroundColor: NV.accent, borderRadius: 22, paddingHorizontal: 26, paddingVertical: 12, minHeight: 44, justifyContent: 'center' },
+  buttonText: { color: NV.ink, fontWeight: '800', fontSize: 15 },
 });
