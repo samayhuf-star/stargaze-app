@@ -3,22 +3,13 @@ import { Redirect, Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { appGate } from '../lib/gate';
-import { useOnboarded } from '../lib/onboarding';
 import { initOneSignal, resolveOneSignalAppId } from '../lib/onesignal';
-import { ProProvider, usePro } from '../lib/purchases';
+import { ProProvider } from '../lib/purchases';
+import { useAppGate } from '../lib/useAppGate';
 
 function EntitlementGuard() {
   const pathname = usePathname();
-  const { isPro, ready, unconfigured } = usePro();
-  const { loaded, onboarded } = useOnboarded();
-  const gate = appGate({
-    onboardedLoaded: loaded,
-    purchasesReady: ready,
-    onboarded,
-    isPro,
-    purchasesConfigured: !unconfigured,
-  });
+  const { gate } = useAppGate();
   if (gate === 'onboarding' && pathname !== '/onboarding') return <Redirect href="/onboarding" />;
   if (gate === 'paywall' && pathname !== '/paywall') return <Redirect href="/paywall" />;
   if (gate === 'sky' && (pathname === '/onboarding' || pathname === '/paywall')) return <Redirect href="/" />;

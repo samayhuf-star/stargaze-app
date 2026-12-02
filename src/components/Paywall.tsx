@@ -1,19 +1,22 @@
 import * as Haptics from 'expo-haptics';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PRIVACY_URL, TERMS_URL } from '../lib/config';
+import { PAYWALL_CLOSE_DELAY_MS } from '../lib/freeTime';
 import {
   BENEFITS,
   COPY,
   buildPlans,
   ctaLabel,
   legalCopy,
+  plansForVariant,
   preferredPlan,
   reassurance,
   type DisplayPlan,
   type Eligibility,
   type OfferStatus,
+  type PaywallVariant,
   type RawPackage,
 } from '../lib/paywall';
 import { COLORS } from '../sky/theme';
@@ -26,9 +29,12 @@ type Props = {
   onPurchase: (productIdentifier: string) => void;
   onRestore: () => void;
   onRetry: () => void;
-  /** Dismiss control for the in-app sheet. The post-onboarding gate passes false. */
+  /** False once the 10 free minutes are used up: the paywall then has no close button. */
   dismissible?: boolean;
   onDismiss?: () => void;
+  variant?: PaywallVariant;
+  /** Shows the line that the free minutes are over. */
+  freeTimeOver?: boolean;
 };
 
 const STARS: { top: `${number}%`; left: `${number}%`; size: number; opacity: number }[] = [
@@ -48,11 +54,16 @@ function tap() {
   Haptics.selectionAsync().catch(() => {});
 }
 
-export function PaywallScreen({ packages, status, eligibility, busy, onPurchase, onRestore, onRetry, onDismiss, dismissible = true }: Props) {
+export function PaywallScreen({ packages, status, eligibility, busy, onPurchase, onRestore, onRetry, onDismiss, dismissible = true, variant = 'main', freeTimeOver = false }: Props) {
   const insets = useSafeAreaInsets();
   const { height, width } = useWindowDimensions();
   const compact = height < 740 || width < 360;
-  const plans = useMemo(() => buildPlans(packages, status, eligibility), [packages, status, eligibility]);
+  const plans = useMemo(() => plansForVariant(buildPlans(packages, status, eligibility), variant), [packages, status, eligibility, variant]);
+  const [closeShown, setCloseShown] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setCloseShown(true), PAYWALL_CLOSE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const [pickedKey, setPickedKey] = useState<string | null>(null);
   const selected = plans.find((plan) => plan.key === pickedKey) ?? preferredPlan(plans);
   const label = ctaLabel(selected, status);
@@ -72,6 +83,21 @@ export function PaywallScreen({ packages, status, eligibility, busy, onPurchase,
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 12) }]} testID="paywall-screen">
       <StarField />
+      {dismissible && closeShown ? (
+        <Pressable
+          testID="paywall-dismiss"
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          hitSlop={14}
+          onPress={() => {
+            tap();
+            onDismiss?.();
+          }}
+          style={[styles.closeX, { top: Math.max(insets.top, 12) + 4 }]}
+        >
+          <Text style={styles.closeXText}>✕</Text>
+        </Pressable>
+      ) : null}
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: compact ? 8 : 16 }]}
@@ -79,9 +105,15 @@ export function PaywallScreen({ packages, status, eligibility, busy, onPurchase,
       >
         <Text style={styles.eyebrow}>{COPY.eyebrow}</Text>
         <Text style={[styles.headline, compact && styles.headlineCompact]} accessibilityRole="header">
-          {COPY.headline}
+          {variant === 'lifetime' ? 'Stargaze Pro for life' : COPY.headline}
         </Text>
-        <Text style={styles.subhead}>{COPY.subhead}</Text>
+        <Text style={styles.subhead}>
+          {variant === 'lifetime'
+            ? 'Pay once and stop renewing. After upgrading, cancel your current plan in your Apple ID settings.'
+            : freeTimeOver
+              ? 'Your 10 free minutes are used up. Start the free trial to keep exploring the sky.'
+              : COPY.subhead}
+        </Text>
 
         <View style={styles.benefitCard}>
           {BENEFITS.map((benefit, index) => (
@@ -126,20 +158,6 @@ export function PaywallScreen({ packages, status, eligibility, busy, onPurchase,
         >
           {busy ? <ActivityIndicator color="#04101f" /> : <Text style={styles.ctaText}>{label}</Text>}
         </Pressable>
-        {dismissible ? (
-          <Pressable
-            testID="paywall-dismiss"
-            accessibilityRole="button"
-            accessibilityLabel={COPY.continueFree}
-            onPress={() => {
-              tap();
-              onDismiss?.();
-            }}
-            style={({ pressed }) => [styles.dismiss, pressed && styles.pressed]}
-          >
-            <Text style={styles.dismissText}>{COPY.continueFree}</Text>
-          </Pressable>
-        ) : null}
         <View style={styles.links}>
           <Pressable testID="paywall-restore" accessibilityRole="button" disabled={busy} hitSlop={8} onPress={onRestore} style={styles.linkHit}>
             <Text style={[styles.link, busy && styles.linkDisabled]}>{COPY.restore}</Text>
@@ -283,6 +301,8 @@ const styles = StyleSheet.create({
   },
   ctaDisabled: { opacity: 0.45 },
   ctaText: { color: '#04101f', fontSize: 17, fontWeight: '800' },
+  closeX: { position: 'absolute', right: 18, zIndex: 5, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
+  closeXText: { color: COLORS.text, opacity: 0.7, fontSize: 15, fontWeight: '700' },
   dismiss: {
     minHeight: 48,
     borderRadius: 28,
