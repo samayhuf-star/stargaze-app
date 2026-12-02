@@ -1,0 +1,15 @@
+name: Check iOS signing
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  signing:
+    name: Check app and OneSignal extension credentials
+    runs_on: linux-medium
+    steps:
+      - uses: eas/checkout
+      - name: Credentials
+        env:
+          APPLY: '0'
+        run: node scripts/fix-ios-signing.mjs
