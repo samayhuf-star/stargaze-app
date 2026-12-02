@@ -4,7 +4,7 @@ import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import rawData from '../data/sky-data.json';
 import { bvColor, computeConstellationPoint, computeDsos, computeSolarSystem, computeStars, gastDegrees, starRadius, toVec } from './engine';
 import { makeProjector } from './projection';
-import { COLORS, NIGHT_RED, skyColor } from './theme';
+import { NIGHT_RED, NV, skyColor } from './theme';
 import type { Observer, SkyData, SkyObject, Vec3, View as SkyView } from './types';
 
 const sky = rawData as unknown as SkyData;
@@ -91,7 +91,7 @@ function SkyCanvasImpl({ width, height, view, date, observer, options, selectedI
       hit.push({ obj, x: p.x, y: p.y });
       if (options.showLabels && s[2] < labelMag) {
         labelNodes.push(
-          <SvgText key={`l${sp.idx}`} x={p.x + r + 4} y={p.y + 3} fontSize={11} fill={night ? NIGHT_RED.label : COLORS.label}>
+          <SvgText key={`l${sp.idx}`} x={p.x + r + 4} y={p.y + 3} fontSize={11} fill={night ? NIGHT_RED.label : NV.label}>
             {name}
           </SvgText>,
         );
@@ -120,7 +120,7 @@ function SkyCanvasImpl({ width, height, view, date, observer, options, selectedI
         const p = proj.project(c.center);
         if (p && p.x > 10 && p.x < width - 10 && p.y > 10 && p.y < height - 10) {
           constLabels.push(
-            <SvgText key={c.id} x={p.x} y={p.y} fontSize={10} fill={night ? NIGHT_RED.line : COLORS.constLabel} textAnchor="middle">
+            <SvgText key={c.id} x={p.x} y={p.y} fontSize={10} fill={night ? NIGHT_RED.line : NV.constLabel} textAnchor="middle">
               {c.name.toUpperCase()}
             </SvgText>,
           );
@@ -213,7 +213,7 @@ function SkyCanvasImpl({ width, height, view, date, observer, options, selectedI
   let ring: React.ReactNode = null;
   if (selectedId) {
     const h = hit.find((e) => e.obj.id === selectedId);
-    if (h) ring = <Circle cx={h.x} cy={h.y} r={15} stroke={night ? NIGHT_RED.accent : COLORS.accent} strokeWidth={1.5} fill="none" />;
+    if (h) ring = <Circle cx={h.x} cy={h.y} r={15} stroke={night ? NIGHT_RED.accent : NV.accent} strokeWidth={1.5} fill="none" />;
   }
 
   const onPress = (e: GestureResponderEvent) => {
@@ -232,8 +232,8 @@ function SkyCanvasImpl({ width, height, view, date, observer, options, selectedI
     <Pressable style={StyleSheet.absoluteFill} onPress={onPress}>
       <View style={[StyleSheet.absoluteFill, { backgroundColor: options.opaque ? skyColor(sunAlt, night) : 'transparent' }]} pointerEvents="none">
         <Svg width={width} height={height}>
-          <Path d={horizon} stroke={night ? NIGHT_RED.horizon : COLORS.horizon} strokeWidth={1.2} fill="none" />
-          <Path d={linePath} stroke={night ? NIGHT_RED.line : COLORS.line} strokeWidth={1} fill="none" />
+          <Path d={horizon} stroke={night ? NIGHT_RED.horizon : NV.horizon} strokeWidth={1.2} fill="none" />
+          <Path d={linePath} stroke={night ? NIGHT_RED.line : NV.line} strokeWidth={1} fill="none" />
           {starNodes}
           {dsoNodes}
           {bodyNodes}

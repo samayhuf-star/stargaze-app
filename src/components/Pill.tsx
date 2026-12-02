@@ -1,10 +1,10 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { COLORS, NIGHT_RED } from '../sky/theme';
+import { NIGHT_RED, NV } from '../sky/theme';
 
 type Props = { label: string; active?: boolean; night?: boolean; onPress: () => void; badge?: string };
 
 export function Pill({ label, active, night, onPress, badge }: Props) {
-  const accent = night ? NIGHT_RED.accent : COLORS.accent;
+  const accent = night ? NIGHT_RED.accent : NV.accent;
   return (
     <Pressable
       onPress={onPress}
@@ -14,17 +14,30 @@ export function Pill({ label, active, night, onPress, badge }: Props) {
       accessibilityState={{ selected: !!active }}
       style={({ pressed }) => [
         styles.pill,
-        { borderColor: active ? accent : COLORS.panelBorder, backgroundColor: active ? `${accent}33` : COLORS.panel, opacity: pressed ? 0.7 : 1 },
+        {
+          borderColor: active ? accent : NV.glassBorder,
+          backgroundColor: active ? (night ? 'rgba(255,90,76,0.16)' : NV.accentSoft) : NV.glass,
+          opacity: pressed ? 0.75 : 1,
+        },
       ]}
     >
-      <Text style={[styles.text, { color: active ? accent : COLORS.text }]}>{label}</Text>
+      <Text style={[styles.text, { color: active ? accent : NV.text }]}>{label}</Text>
       {badge ? <Text style={[styles.badge, { color: accent }]}>{badge}</Text> : null}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 14, paddingVertical: 10, minHeight: 40, borderRadius: 20, borderWidth: 1, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
-  text: { fontSize: 13, fontWeight: '600' },
-  badge: { fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    minHeight: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  text: { fontSize: 13, fontWeight: '700', letterSpacing: 0.2 },
+  badge: { fontSize: 9, fontWeight: '800', letterSpacing: 0.6 },
 });

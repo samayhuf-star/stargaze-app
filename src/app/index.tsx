@@ -12,6 +12,7 @@ import { GuideOverlay } from '../components/GuideOverlay';
 import { Pill } from '../components/Pill';
 import rawSky from '../data/sky-data.json';
 import { SUPPORT_EMAIL, TERMS_URL } from '../lib/config';
+import { ONBOARDING_STORAGE_KEY } from '../lib/onboarding';
 import { useFavorites } from '../lib/favorites';
 import { useObserver } from '../lib/location';
 import { usePersisted } from '../lib/storage';
@@ -21,7 +22,7 @@ import { issObject, loadIssTle, makeSatrec } from '../sky/satellite';
 import { SkyCanvas, type SkyOptions } from '../sky/SkyCanvas';
 import { buildCatalog, computeAlign, guideTo, locateEntry, pickAlignTarget, type SearchEntry } from '../sky/align';
 import { clampAlt, makeProjector } from '../sky/projection';
-import { COLORS, NIGHT_RED } from '../sky/theme';
+import { NIGHT_RED, NV } from '../sky/theme';
 import type { SkyData, SkyObject, View as SkyView } from '../sky/types';
 
 const sky = rawSky as unknown as SkyData;
@@ -50,7 +51,7 @@ export default function SkyScreen() {
   const [alignTarget, setAlignTarget] = useState<SkyObject | null>(null);
   const [findOpen, setFindOpen] = useState(false);
   const [findEntry, setFindEntry] = useState<SearchEntry | null>(null);
-  const [onboarded, , onboardedLoaded] = usePersisted<boolean>('onboarded-v1', false);
+  const [onboarded, , onboardedLoaded] = usePersisted<boolean>(ONBOARDING_STORAGE_KEY, false);
   const favorites = useFavorites();
   const [issOn, setIssOn] = useState(false);
   const [issRec, setIssRec] = useState<ReturnType<typeof makeSatrec> | null>(null);
@@ -219,7 +220,7 @@ export default function SkyScreen() {
     opaque: !showCamera,
   };
 
-  const accent = night ? NIGHT_RED.accent : COLORS.accent;
+  const accent = night ? NIGHT_RED.accent : NV.accent;
   const timeLabel =
     offsetMin === 0
       ? 'Now'
@@ -274,7 +275,7 @@ export default function SkyScreen() {
         {selected && <InfoCard obj={selected} night={night} favorite={favorites.has(selected.id)} onToggleFavorite={() => favorites.toggle(selected.id)} />}
 
         <View style={styles.sliderRow}>
-          <Text style={[styles.timeLabel, { color: night ? NIGHT_RED.label : COLORS.text }]}>{timeLabel}</Text>
+          <Text style={[styles.timeLabel, { color: night ? NIGHT_RED.label : NV.text }]}>{timeLabel}</Text>
           {offsetMin !== 0 && (
             <Pressable onPress={() => setOffsetMin(0)} hitSlop={10}>
               <Text style={{ color: accent, fontWeight: '700', fontSize: 13 }}>Reset</Text>
@@ -392,22 +393,22 @@ export default function SkyScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#03050d' },
+  root: { flex: 1, backgroundColor: NV.bg },
   top: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 14, gap: 8 },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   topRight: { flexDirection: 'row', gap: 8 },
-  statusPill: { backgroundColor: COLORS.panel, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, minHeight: 40, borderWidth: 1, borderColor: COLORS.panelBorder },
-  statusText: { color: COLORS.text, fontSize: 12, fontWeight: '600' },
-  hint: { alignSelf: 'flex-start', lineHeight: 17, color: COLORS.text, backgroundColor: COLORS.panel, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, fontSize: 12, overflow: 'hidden' },
+  statusPill: { backgroundColor: NV.glass, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, minHeight: 40, borderWidth: 1, borderColor: NV.glassBorder },
+  statusText: { color: NV.text, fontSize: 12, fontWeight: '700', letterSpacing: 0.2 },
+  hint: { alignSelf: 'flex-start', lineHeight: 17, color: NV.text, backgroundColor: NV.glass, borderWidth: 1, borderColor: NV.glassBorder, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, fontSize: 12, overflow: 'hidden' },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 14, gap: 8 },
   sliderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 },
-  timeLabel: { fontSize: 14, fontWeight: '700' },
+  timeLabel: { fontSize: 14, fontWeight: '800', letterSpacing: 0.2 },
   pills: { gap: 8, paddingRight: 14 },
-  modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' },
-  sheet: { backgroundColor: '#0c1226', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, gap: 18 },
-  sheetTitle: { color: COLORS.text, fontSize: 20, fontWeight: '800' },
+  modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(5,7,14,0.62)' },
+  sheet: { backgroundColor: NV.raised, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, borderColor: NV.glassBorder, padding: 20, gap: 18 },
+  sheetTitle: { color: NV.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.2 },
   settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  settingLabel: { color: COLORS.text, fontSize: 15, fontWeight: '600' },
-  settingHelp: { color: COLORS.muted, fontSize: 12, marginTop: 2 },
-  credit: { color: COLORS.muted, fontSize: 11, marginTop: 4 },
+  settingLabel: { color: NV.text, fontSize: 15, fontWeight: '700' },
+  settingHelp: { color: NV.muted, fontSize: 12, marginTop: 2, lineHeight: 16 },
+  credit: { color: NV.muted, fontSize: 11, marginTop: 4, lineHeight: 16 },
 });

@@ -6,57 +6,40 @@ import { router } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArtAlign, ArtFind, ArtPlan, ArtSky } from '../components/OnboardArt';
+import { ArtFind, ArtNight, ArtSky } from '../components/OnboardArt';
+import { ONBOARDING_PERMISSIONS, ONBOARDING_SLIDES, ONBOARDING_STORAGE_KEY } from '../lib/onboarding';
 import { writeJson } from '../lib/storage';
-import { usePro } from '../lib/purchases';
-import { COLORS } from '../sky/theme';
+import { NV } from '../sky/theme';
 
-type Page =
-  | { kind: 'intro'; title: string; body: string; Art: () => React.JSX.Element }
-  | { kind: 'permissions' }
-  | { kind: 'plans' };
-
-const PAGES: Page[] = [
-  { kind: 'intro', title: 'The sky, right above you', body: 'Hold your phone up and see every star, planet and constellation exactly where it is. Works offline.', Art: ArtSky },
-  { kind: 'intro', title: 'The map that points the right way', body: 'Sky Align lines the map up with the real sky in one tap, so you never have to guess which way is north.', Art: ArtAlign },
-  { kind: 'intro', title: 'Find anything, then follow the arrow', body: 'Search a planet, star or Messier object and an arrow turns you toward it.', Art: ArtFind },
-  { kind: 'intro', title: 'Plan your night', body: 'See what is up tonight, when the ISS flies over, and which meteor showers are coming. No ads, ever.', Art: ArtPlan },
-  { kind: 'permissions' },
-  { kind: 'plans' },
-];
-
-const FREE = ['Live sky with stars to magnitude 4.5', 'Constellations, planets, Sun and Moon', 'Sky Align, Find and the pointing arrow', 'Camera view and Night mode', 'Favourites and meteor shower calendar', 'Time travel ±1 hour'];
-const PRO = ['Everything in Free', 'About 2,850 stars (to magnitude 5.5)', '110 Messier deep-sky objects', 'Live ISS tracking and flyover times', 'Tonight planner with rise and set times', 'Time travel ±12 hours'];
+const ARTS = [ArtSky, ArtFind, ArtNight] as const;
 
 export default function Onboarding() {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const { openPaywall } = usePro();
+  const { width, height } = useWindowDimensions();
+  const compact = height < 740;
   const [index, setIndex] = useState(0);
-  const [granted, setGranted] = useState(false);
-  const list = useRef<FlatList<Page>>(null);
+  const [busy, setBusy] = useState(false);
+  const list = useRef<FlatList<(typeof ONBOARDING_SLIDES)[number]>>(null);
+  const last = index === ONBOARDING_SLIDES.length - 1;
 
   const finish = async () => {
-    await writeJson('onboarded-v1', true);
+    await writeJson(ONBOARDING_STORAGE_KEY, true);
     router.replace('/');
   };
-  const next = () => {
-    Haptics.selectionAsync();
-    if (index < PAGES.length - 1) list.current?.scrollToIndex({ index: index + 1, animated: true });
+  const go = (next: number) => {
+    Haptics.selectionAsync().catch(() => {});
+    list.current?.scrollToIndex({ index: next, animated: true });
   };
   const allow = async () => {
+    if (busy) return;
+    setBusy(true);
     try {
       await Location.requestForegroundPermissionsAsync();
       await Camera.requestCameraPermissionsAsync();
       await DeviceMotion.requestPermissionsAsync();
     } catch {
-      /* the main screen explains any denied permission */
+      /* the sky screen explains any denied permission */
     }
-    setGranted(true);
-    next();
-  };
-  const tryPro = async () => {
-    await openPaywall();
     await finish();
   };
 
@@ -64,142 +47,100 @@ export default function Onboarding() {
     if (viewableItems[0]?.index != null) setIndex(viewableItems[0].index);
   }, []);
 
-  const last = index === PAGES.length - 1;
-
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 14 }]}>
+    <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
       <View style={styles.topRow}>
-        <View style={{ flex: 1 }} />
-        {!last && (
-          <Pressable onPress={() => list.current?.scrollToIndex({ index: PAGES.length - 1, animated: true })} hitSlop={12} accessibilityRole="button">
+        <Text style={styles.brand}>Stargaze</Text>
+        {!last ? (
+          <Pressable onPress={() => go(ONBOARDING_SLIDES.length - 1)} hitSlop={12} accessibilityRole="button">
             <Text style={styles.skip}>Skip</Text>
           </Pressable>
+        ) : (
+          <View />
         )}
       </View>
 
       <FlatList
         ref={list}
-        data={PAGES}
+        data={[...ONBOARDING_SLIDES]}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
-        keyExtractor={(_, i) => String(i)}
+        keyExtractor={(item) => item.id}
         onViewableItemsChanged={onViewable}
         viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
         getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
-        renderItem={({ item }) => (
-          <View style={{ width }}>
-            {item.kind === 'intro' && (
-              <View style={styles.page}>
-                <item.Art />
-                <Text style={styles.title}>{item.title}</Text>
-                <Text style={styles.body}>{item.body}</Text>
-              </View>
-            )}
-            {item.kind === 'permissions' && (
-              <View style={styles.page}>
-                <Text style={styles.title}>Three quick permissions</Text>
-                <Text style={styles.body}>Stargaze only uses these while it is open, and nothing leaves your phone.</Text>
+        renderItem={({ item, index: i }) => {
+          const Art = ARTS[i] ?? ArtSky;
+          return (
+            <View style={[styles.page, { width }]}>
+              <Art size={compact ? 168 : 230} />
+              <Text style={[styles.kicker, i === 2 && styles.kickerNight]}>{i === 0 ? 'Live sky' : i === 1 ? 'Guide' : 'Outdoors'}</Text>
+              <Text style={[styles.title, compact && styles.titleCompact]}>{item.title}</Text>
+              <Text style={styles.body}>{item.body}</Text>
+              {item.id === 'night' ? (
                 <View style={styles.permCard}>
-                  <Perm icon="📍" name="Location" why="Works out which stars are above your city" />
-                  <Perm icon="🧭" name="Motion and compass" why="Matches the map to where you point" />
-                  <Perm icon="📷" name="Camera" why="Optional: shows the real sky behind the map" />
+                  {ONBOARDING_PERMISSIONS.map((perm) => (
+                    <View key={perm.name} style={styles.perm}>
+                      <Text style={styles.permName}>{perm.name}</Text>
+                      <Text style={styles.permWhy}>{perm.why}</Text>
+                    </View>
+                  ))}
                 </View>
-              </View>
-            )}
-            {item.kind === 'plans' && (
-              <View style={styles.page}>
-                <Text style={styles.title}>What you get</Text>
-                <View style={styles.plans}>
-                  <PlanCard title="Free" items={FREE} />
-                  <PlanCard title="Pro" items={PRO} highlight />
-                </View>
-                <Text style={styles.fine}>7-day free trial on Pro, cancel any time in Settings.</Text>
-              </View>
-            )}
-          </View>
-        )}
+              ) : null}
+            </View>
+          );
+        }}
       />
 
       <View style={styles.dots}>
-        {PAGES.map((_, i) => (
-          <View key={i} style={[styles.dot, i === index && styles.dotOn]} />
+        {ONBOARDING_SLIDES.map((slide, i) => (
+          <View key={slide.id} style={[styles.dot, i === index && styles.dotOn]} />
         ))}
       </View>
 
       <View style={styles.footer}>
-        {PAGES[index].kind === 'permissions' ? (
+        {last ? (
           <>
-            <Button label={granted ? 'Continue' : 'Allow and continue'} onPress={granted ? next : allow} />
-            <Pressable onPress={next} hitSlop={10} accessibilityRole="button">
+            <Pressable onPress={allow} disabled={busy} style={({ pressed }) => [styles.button, (pressed || busy) && styles.pressed]} accessibilityRole="button">
+              <Text style={styles.buttonText}>{busy ? 'Starting…' : 'Allow and start'}</Text>
+            </Pressable>
+            <Pressable onPress={finish} hitSlop={10} accessibilityRole="button" style={styles.linkHit}>
               <Text style={styles.link}>Not now</Text>
             </Pressable>
           </>
-        ) : last ? (
-          <>
-            <Button label="Try Stargaze Pro free" onPress={tryPro} />
-            <Pressable onPress={finish} hitSlop={10} accessibilityRole="button">
-              <Text style={styles.link}>Continue with Free</Text>
-            </Pressable>
-          </>
         ) : (
-          <Button label="Next" onPress={next} />
+          <Pressable onPress={() => go(index + 1)} style={({ pressed }) => [styles.button, pressed && styles.pressed]} accessibilityRole="button">
+            <Text style={styles.buttonText}>Next</Text>
+          </Pressable>
         )}
       </View>
     </View>
   );
 }
 
-const Button = ({ label, onPress }: { label: string; onPress: () => void }) => (
-  <Pressable onPress={onPress} style={({ pressed }) => [styles.button, { opacity: pressed ? 0.8 : 1 }]} accessibilityRole="button">
-    <Text style={styles.buttonText}>{label}</Text>
-  </Pressable>
-);
-
-const Perm = ({ icon, name, why }: { icon: string; name: string; why: string }) => (
-  <View style={styles.perm}>
-    <Text style={styles.permIcon}>{icon}</Text>
-    <View style={{ flex: 1 }}>
-      <Text style={styles.permName}>{name}</Text>
-      <Text style={styles.permWhy}>{why}</Text>
-    </View>
-  </View>
-);
-
-const PlanCard = ({ title, items, highlight }: { title: string; items: string[]; highlight?: boolean }) => (
-  <View style={[styles.plan, highlight && styles.planHi]}>
-    <Text style={[styles.planTitle, highlight && { color: '#04101f' }]}>{title}</Text>
-    {items.map((t) => (
-      <Text key={t} style={[styles.planItem, highlight && { color: '#04101f' }]}>
-        ✓ {t}
-      </Text>
-    ))}
-  </View>
-);
-
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#03050d' },
-  topRow: { flexDirection: 'row', paddingHorizontal: 22, height: 28 },
-  skip: { color: COLORS.muted, fontSize: 15, fontWeight: '600' },
-  page: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, gap: 16 },
-  title: { color: COLORS.text, fontSize: 26, fontWeight: '800', textAlign: 'center' },
-  body: { color: COLORS.muted, fontSize: 16, textAlign: 'center', lineHeight: 23 },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: 7, paddingVertical: 14 },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.22)' },
-  dotOn: { width: 22, backgroundColor: COLORS.accent },
-  footer: { paddingHorizontal: 24, gap: 14, alignItems: 'center' },
-  button: { backgroundColor: COLORS.accent, borderRadius: 28, paddingVertical: 16, alignSelf: 'stretch', alignItems: 'center' },
-  buttonText: { color: '#04101f', fontWeight: '800', fontSize: 17 },
-  link: { color: COLORS.muted, fontSize: 15, fontWeight: '600', paddingVertical: 4 },
-  permCard: { alignSelf: 'stretch', backgroundColor: COLORS.panel, borderRadius: 18, borderWidth: 1, borderColor: COLORS.panelBorder, padding: 8, marginTop: 6 },
-  perm: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12 },
-  permIcon: { fontSize: 26 },
-  permName: { color: COLORS.text, fontSize: 16, fontWeight: '700' },
-  permWhy: { color: COLORS.muted, fontSize: 13, marginTop: 2 },
-  plans: { alignSelf: 'stretch', gap: 12 },
-  plan: { backgroundColor: COLORS.panel, borderRadius: 18, borderWidth: 1, borderColor: COLORS.panelBorder, padding: 16, gap: 6 },
-  planHi: { backgroundColor: COLORS.accent, borderColor: COLORS.accent },
-  planTitle: { color: COLORS.text, fontSize: 18, fontWeight: '800', marginBottom: 2 },
-  planItem: { color: COLORS.muted, fontSize: 13.5 },
-  fine: { color: COLORS.muted, fontSize: 12, textAlign: 'center' },
+  root: { flex: 1, backgroundColor: NV.bg },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 22, height: 36 },
+  brand: { color: NV.accent, fontSize: 13, fontWeight: '800', letterSpacing: 1.4, textTransform: 'uppercase' },
+  skip: { color: NV.text, fontSize: 15, fontWeight: '700' },
+  page: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, gap: 10 },
+  kicker: { color: NV.accent, fontSize: 12, fontWeight: '800', letterSpacing: 1.2, textTransform: 'uppercase', marginTop: 4 },
+  kickerNight: { color: '#ff8a7c' },
+  title: { color: NV.text, fontSize: 30, fontWeight: '800', textAlign: 'center', letterSpacing: -0.4, lineHeight: 36 },
+  titleCompact: { fontSize: 26, lineHeight: 31 },
+  body: { color: NV.muted, fontSize: 16, textAlign: 'center', lineHeight: 23 },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 7, paddingVertical: 12 },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(245,248,255,0.22)' },
+  dotOn: { width: 22, backgroundColor: NV.accent },
+  footer: { paddingHorizontal: 24, gap: 8, alignItems: 'center' },
+  button: { backgroundColor: NV.accent, borderRadius: 28, minHeight: 54, paddingVertical: 16, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
+  buttonText: { color: NV.ink, fontWeight: '800', fontSize: 17 },
+  linkHit: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
+  link: { color: NV.text, fontSize: 16, fontWeight: '700' },
+  pressed: { opacity: 0.8 },
+  permCard: { alignSelf: 'stretch', backgroundColor: NV.raised, borderRadius: 18, borderWidth: 1, borderColor: NV.glassBorder, paddingVertical: 4, marginTop: 4 },
+  perm: { paddingHorizontal: 14, paddingVertical: 8 },
+  permName: { color: NV.text, fontSize: 15, fontWeight: '800' },
+  permWhy: { color: NV.muted, fontSize: 13, marginTop: 1 },
 });

@@ -43,6 +43,7 @@
     "typecheck": "tsc --noEmit",
     "test:engine": "tsx scripts/test-engine.ts",
     "test:paywall": "tsx scripts/test-paywall.ts",
+    "test:hud": "tsx scripts/test-hud.ts",
     "prepare:data": "node scripts/prepare-data.mjs",
     "lint": "expo lint"
   },

@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import { SUPPORT_EMAIL } from '../lib/config';
-import { COLORS } from '../sky/theme';
+import { NV } from '../sky/theme';
 
 const SECTIONS: [string, string][] = [
   ['What Stargaze does with your data', 'Stargaze does not collect, store or sell personal data. There are no accounts and no ads.'],
@@ -29,7 +29,7 @@ export default function Privacy() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#080c1a' },
-  h: { color: COLORS.text, fontSize: 16, fontWeight: '800' },
-  b: { color: COLORS.muted, fontSize: 14, lineHeight: 21, marginTop: -8 },
+  root: { flex: 1, backgroundColor: NV.bg },
+  h: { color: NV.text, fontSize: 16, fontWeight: '800' },
+  b: { color: NV.muted, fontSize: 14, lineHeight: 21, marginTop: -8 },
 });
