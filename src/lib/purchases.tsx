@@ -10,7 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Alert, Modal, Platform } from 'react-native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { PaywallScreen } from '../components/Paywall';
-import type { Eligibility, OfferStatus, RawPackage } from './paywall';
+import type { Eligibility, OfferStatus, PaywallVariant, RawPackage } from './paywall';
 
 /** Entitlement identifier configured in the RevenueCat dashboard. */
 export const PRO_ENTITLEMENT = 'pro';
@@ -29,10 +29,12 @@ type OfferController = {
 
 type ProContextValue = {
   isPro: boolean;
+  /** Pro bought as the one-time Lifetime plan. */
+  isLifetime: boolean;
   ready: boolean;
   /** True when no RevenueCat key is set: purchases are disabled and a dev toggle is shown. */
   unconfigured: boolean;
-  openPaywall: (source?: string) => Promise<boolean>;
+  openPaywall: (source?: string, variant?: PaywallVariant) => Promise<boolean>;
   restore: () => Promise<void>;
   manageSubscription: () => Promise<void>;
   /** Development only: flips Pro on and off so gated UI can be tested before RevenueCat is set up. */
@@ -43,6 +45,13 @@ type ProContextValue = {
 const ProContext = createContext<ProContextValue | null>(null);
 
 const hasPro = (info: CustomerInfo) => info.entitlements.active[PRO_ENTITLEMENT] !== undefined;
+
+/** Lifetime owners have a non-expiring entitlement or a lifetime product id. */
+export function isLifetimeInfo(info: CustomerInfo): boolean {
+  const e = info.entitlements.active[PRO_ENTITLEMENT];
+  if (!e) return false;
+  return e.expirationDate == null || /life/i.test(e.productIdentifier ?? '');
+}
 
 function isCancelled(error: unknown): boolean {
   const err = error as { userCancelled?: boolean | null; code?: string };
@@ -80,6 +89,8 @@ function toRaw(pkg: PurchasesPackage): RawPackage {
 export function ProProvider({ children }: { children: ReactNode }) {
   const unconfigured = Platform.OS !== 'ios' || IOS_KEY.length === 0;
   const [isPro, setIsPro] = useState(false);
+  const [isLifetime, setIsLifetime] = useState(false);
+  const [variant, setVariant] = useState<PaywallVariant>('main');
   const [ready, setReady] = useState(unconfigured);
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [packages, setPackages] = useState<PurchasesPackage[]>([]);
@@ -108,13 +119,17 @@ export function ProProvider({ children }: { children: ReactNode }) {
           if (!active) return;
           const pro = hasPro(info);
           setIsPro(pro);
+          setIsLifetime(isLifetimeInfo(info));
           // A purchase can land here before the paywall reports it, so never
           // leave the paywall on screen once Pro is active.
           if (pro) closePaywall(true);
         });
         Purchases.setAttributes({ app: 'stargaze', platform: Platform.OS });
         const info = await Purchases.getCustomerInfo();
-        if (active) setIsPro(hasPro(info));
+        if (active) {
+          setIsPro(hasPro(info));
+          setIsLifetime(isLifetimeInfo(info));
+        }
       } catch (e) {
         console.warn('RevenueCat setup failed', e);
       } finally {
@@ -172,7 +187,7 @@ export function ProProvider({ children }: { children: ReactNode }) {
     };
   }, [unconfigured, ready, attempt]);
 
-  const openPaywall = useCallback(async (source = 'unknown') => {
+  const openPaywall = useCallback(async (source = 'unknown', which: PaywallVariant = 'main') => {
     if (unconfigured) {
       Alert.alert('Purchases not set up', 'Add EXPO_PUBLIC_RC_IOS_KEY (see .env.example) and build a development client to test the paywall.');
       return false;
@@ -183,6 +198,7 @@ export function ProProvider({ children }: { children: ReactNode }) {
     // waiting on the native RevenueCat sheet.
     paywallDone.current?.(false);
     setOfferStatus('loading');
+    setVariant(which);
     return new Promise<boolean>((resolve) => {
       paywallDone.current = resolve;
       setPaywallOpen(true);
@@ -199,6 +215,7 @@ export function ProProvider({ children }: { children: ReactNode }) {
     try {
       const { customerInfo } = await Purchases.purchasePackage(pkg);
       setIsPro(hasPro(customerInfo));
+      setIsLifetime(isLifetimeInfo(customerInfo));
       closePaywall(true);
     } catch (e) {
       if (!isCancelled(e)) Alert.alert('Purchase not completed', 'Nothing was charged. Please try again.');
@@ -264,8 +281,8 @@ export function ProProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<ProContextValue>(
-    () => ({ isPro, ready, unconfigured, openPaywall, restore, manageSubscription, devTogglePro: () => setIsPro((p) => !p), offer }),
-    [isPro, ready, unconfigured, openPaywall, restore, manageSubscription, offer],
+    () => ({ isPro, isLifetime, ready, unconfigured, openPaywall, restore, manageSubscription, devTogglePro: () => setIsPro((p) => !p), offer }),
+    [isPro, isLifetime, ready, unconfigured, openPaywall, restore, manageSubscription, offer],
   );
   return (
     <ProContext.Provider value={value}>
@@ -288,6 +305,7 @@ export function ProProvider({ children }: { children: ReactNode }) {
               onRestore={offer.restore}
               onRetry={offer.retry}
               onDismiss={() => closePaywall(false)}
+              variant={variant}
             />
           ) : null}
         </SafeAreaProvider>

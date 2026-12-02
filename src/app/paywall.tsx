@@ -3,15 +3,15 @@ import { useEffect } from 'react';
 import { BackHandler, View } from 'react-native';
 import Purchases from 'react-native-purchases';
 import { PaywallScreen } from '../components/Paywall';
-import { appGate } from '../lib/gate';
-import { useOnboarded } from '../lib/onboarding';
+import { markIntroPaywallSeen } from '../lib/freeTime';
 import { useOffer, usePro } from '../lib/purchases';
+import { useAppGate } from '../lib/useAppGate';
 import { NV } from '../sky/theme';
 
-/** Post-onboarding gate. Purchase, trial, or a successful restore is the only way into the sky. */
-export default function HardPaywall() {
-  const { isPro, ready, unconfigured } = usePro();
-  const { loaded, onboarded } = useOnboarded();
+/** Post-onboarding paywall. Closable after 3 seconds while free time is left; after the 10 free minutes it stays. */
+export default function GatePaywall() {
+  const { unconfigured } = usePro();
+  const { gate, freeExhausted } = useAppGate();
   const offer = useOffer();
 
   useEffect(() => {
@@ -21,16 +21,8 @@ export default function HardPaywall() {
 
   useEffect(() => {
     if (unconfigured) return;
-    Purchases.setAttributes({ paywall_source: 'onboarding' });
-  }, [unconfigured]);
-
-  const gate = appGate({
-    onboardedLoaded: loaded,
-    purchasesReady: ready,
-    onboarded,
-    isPro,
-    purchasesConfigured: !unconfigured,
-  });
+    Purchases.setAttributes({ paywall_source: freeExhausted ? 'free_time_over' : 'onboarding' });
+  }, [unconfigured, freeExhausted]);
 
   if (gate === 'loading') return <View style={{ flex: 1, backgroundColor: NV.bg }} />;
   if (gate === 'onboarding') return <Redirect href="/onboarding" />;
@@ -42,7 +34,9 @@ export default function HardPaywall() {
       status={offer.status}
       eligibility={offer.eligibility}
       busy={offer.busy}
-      dismissible={false}
+      dismissible={!freeExhausted}
+      onDismiss={markIntroPaywallSeen}
+      freeTimeOver={freeExhausted}
       onPurchase={offer.purchase}
       onRestore={offer.restore}
       onRetry={offer.retry}

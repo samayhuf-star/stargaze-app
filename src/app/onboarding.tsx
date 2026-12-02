@@ -7,6 +7,7 @@ import { useCallback, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArtFind, ArtNight, ArtSky } from '../components/OnboardArt';
+import { useFreeTime } from '../lib/freeTime';
 import { appGate } from '../lib/gate';
 import { ONBOARDING_PERMISSIONS, ONBOARDING_SLIDES, useOnboarded } from '../lib/onboarding';
 import { usePro } from '../lib/purchases';
@@ -24,6 +25,7 @@ export default function Onboarding() {
   const last = index === ONBOARDING_SLIDES.length - 1;
   const { isPro, ready, unconfigured } = usePro();
   const { complete } = useOnboarded();
+  const free = useFreeTime();
 
   const finish = async () => {
     await complete();
@@ -33,6 +35,9 @@ export default function Onboarding() {
       onboarded: true,
       isPro,
       purchasesConfigured: !unconfigured,
+      freeLoaded: free.loaded,
+      introSeen: free.introSeen,
+      freeExhausted: free.exhausted,
     });
     router.replace(next === 'paywall' ? '/paywall' : '/');
   };

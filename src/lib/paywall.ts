@@ -330,3 +330,10 @@ export function visibleCopy(plans: readonly DisplayPlan[], status: OfferStatus):
   for (const plan of plans) lines.push(plan.title, plan.price, plan.detail, plan.badge ?? '');
   return lines;
 }
+
+/** `main` sells the subscriptions. `lifetime` is the Settings upgrade shown only to paying subscribers. */
+export type PaywallVariant = 'main' | 'lifetime';
+
+export function plansForVariant(plans: readonly DisplayPlan[], variant: PaywallVariant): DisplayPlan[] {
+  return variant === 'lifetime' ? plans.filter((plan) => plan.kind === 'lifetime') : plans.filter((plan) => plan.kind !== 'lifetime');
+}

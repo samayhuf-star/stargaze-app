@@ -3,7 +3,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { Redirect, router } from 'expo-router';
 import Slider from '@react-native-community/slider';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Linking, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, AppState, Linking, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InfoCard } from '../components/InfoCard';
 import { AlignBar } from '../components/AlignBar';
@@ -12,8 +12,8 @@ import { GuideOverlay } from '../components/GuideOverlay';
 import { Pill } from '../components/Pill';
 import rawSky from '../data/sky-data.json';
 import { SUPPORT_EMAIL, TERMS_URL } from '../lib/config';
-import { appGate } from '../lib/gate';
-import { useOnboarded } from '../lib/onboarding';
+import { addFreeSeconds, useFreeTime } from '../lib/freeTime';
+import { useAppGate } from '../lib/useAppGate';
 import { useFavorites } from '../lib/favorites';
 import { useObserver } from '../lib/location';
 import { useDeviceView } from '../lib/orientation';
@@ -34,8 +34,19 @@ export default function SkyScreen() {
   useKeepAwake();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const { isPro, ready, openPaywall, unconfigured, devTogglePro, restore, manageSubscription } = usePro();
-  const { loaded: onboardedLoaded, onboarded } = useOnboarded();
+  const { isPro, isLifetime, openPaywall, unconfigured, devTogglePro, restore, manageSubscription } = usePro();
+  const free = useFreeTime();
+  const freeMode = !isPro && !unconfigured;
+
+  // Count sky time for free users while the app is in the foreground.
+  useEffect(() => {
+    if (!freeMode || !free.loaded) return;
+    const STEP = 5;
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') addFreeSeconds(STEP);
+    }, STEP * 1000);
+    return () => clearInterval(timer);
+  }, [freeMode, free.loaded]);
   const { observer, source, permission: locPermission } = useObserver();
   const [camPermission, requestCamPermission] = useCameraPermissions();
 
@@ -226,13 +237,7 @@ export default function SkyScreen() {
       ? 'Now'
       : `${offsetMin > 0 ? '+' : '−'}${Math.floor(Math.abs(offsetMin) / 60)}h ${Math.abs(offsetMin) % 60}m · ${date.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`;
 
-  const gate = appGate({
-    onboardedLoaded,
-    purchasesReady: ready,
-    onboarded,
-    isPro,
-    purchasesConfigured: !unconfigured,
-  });
+  const { gate } = useAppGate();
   if (gate === 'loading') return <View style={styles.root} />;
   if (gate === 'onboarding') return <Redirect href="/onboarding" />;
   if (gate === 'paywall') return <Redirect href="/paywall" />;
@@ -270,7 +275,7 @@ export default function SkyScreen() {
             </Text>
           </View>
           <View style={styles.topRight}>
-            {!isPro && <Pill label="PRO" onPress={() => openPaywall('pro_pill')} active night={night} />}
+            {!isPro && <Pill label={free.loaded ? `PRO · ${Math.max(1, Math.ceil(free.left / 60))} min free` : 'PRO'} onPress={() => openPaywall('pro_pill')} active night={night} />}
             <Pill label="⚙︎" onPress={() => setSettingsOpen(true)} night={night} />
           </View>
         </View>
@@ -366,9 +371,10 @@ export default function SkyScreen() {
             <View style={styles.settingRow}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.settingLabel}>Subscription</Text>
-                <Text style={styles.settingHelp}>{isPro ? 'Stargaze Pro is active' : 'Free plan'}</Text>
+                <Text style={styles.settingHelp}>{isPro ? (isLifetime ? 'Stargaze Pro for life' : 'Stargaze Pro is active') : `Free plan · ${Math.ceil(free.left / 60)} of 10 free minutes left`}</Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 8 }}>
+                {isPro && !isLifetime && !unconfigured ? <Pill label="Lifetime" onPress={() => openPaywall('settings_lifetime', 'lifetime')} /> : null}
                 <Pill label="Restore" onPress={restore} />
                 <Pill label="Manage" onPress={manageSubscription} />
               </View>
