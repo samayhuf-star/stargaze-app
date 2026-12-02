@@ -1,16 +1,37 @@
-import { Stack } from 'expo-router';
+import { Redirect, Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ProProvider } from '../lib/purchases';
+import { appGate } from '../lib/gate';
+import { useOnboarded } from '../lib/onboarding';
+import { ProProvider, usePro } from '../lib/purchases';
+
+function EntitlementGuard() {
+  const pathname = usePathname();
+  const { isPro, ready, unconfigured } = usePro();
+  const { loaded, onboarded } = useOnboarded();
+  const gate = appGate({
+    onboardedLoaded: loaded,
+    purchasesReady: ready,
+    onboarded,
+    isPro,
+    purchasesConfigured: !unconfigured,
+  });
+  if (gate === 'onboarding' && pathname !== '/onboarding') return <Redirect href="/onboarding" />;
+  if (gate === 'paywall' && pathname !== '/paywall') return <Redirect href="/paywall" />;
+  if (gate === 'sky' && (pathname === '/onboarding' || pathname === '/paywall')) return <Redirect href="/" />;
+  return null;
+}
 
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <ProProvider>
         <StatusBar style="light" />
+        <EntitlementGuard />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#05070E' } }}>
           <Stack.Screen name="index" />
           <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
+          <Stack.Screen name="paywall" options={{ gestureEnabled: false, fullScreenGestureEnabled: false }} />
           <Stack.Screen
             name="privacy"
             options={{ presentation: 'modal', headerShown: true, title: 'Privacy Policy', headerStyle: { backgroundColor: '#0A0F1F' }, headerTintColor: '#F5F8FF' }}

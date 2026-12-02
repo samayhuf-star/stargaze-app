@@ -7,8 +7,9 @@ import { useCallback, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArtFind, ArtNight, ArtSky } from '../components/OnboardArt';
-import { ONBOARDING_PERMISSIONS, ONBOARDING_SLIDES, ONBOARDING_STORAGE_KEY } from '../lib/onboarding';
-import { writeJson } from '../lib/storage';
+import { appGate } from '../lib/gate';
+import { ONBOARDING_PERMISSIONS, ONBOARDING_SLIDES, useOnboarded } from '../lib/onboarding';
+import { usePro } from '../lib/purchases';
 import { NV } from '../sky/theme';
 
 const ARTS = [ArtSky, ArtFind, ArtNight] as const;
@@ -21,10 +22,19 @@ export default function Onboarding() {
   const [busy, setBusy] = useState(false);
   const list = useRef<FlatList<(typeof ONBOARDING_SLIDES)[number]>>(null);
   const last = index === ONBOARDING_SLIDES.length - 1;
+  const { isPro, ready, unconfigured } = usePro();
+  const { complete } = useOnboarded();
 
   const finish = async () => {
-    await writeJson(ONBOARDING_STORAGE_KEY, true);
-    router.replace('/');
+    await complete();
+    const next = appGate({
+      onboardedLoaded: true,
+      purchasesReady: ready,
+      onboarded: true,
+      isPro,
+      purchasesConfigured: !unconfigured,
+    });
+    router.replace(next === 'paywall' ? '/paywall' : '/');
   };
   const go = (next: number) => {
     Haptics.selectionAsync().catch(() => {});

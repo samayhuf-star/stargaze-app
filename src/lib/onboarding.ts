@@ -1,5 +1,51 @@
+import { useEffect, useState } from 'react';
+import { readJson, writeJson } from './storage';
+
 /** New key so testers who finished onboarded-v1 on build 10 see this flow once. Favourites and purchases are stored separately. */
 export const ONBOARDING_STORAGE_KEY = 'onboarded-v2';
+
+type Listener = (value: boolean) => void;
+
+/** null until AsyncStorage has been read this session. */
+let cached: boolean | null = null;
+const listeners = new Set<Listener>();
+
+function publish(value: boolean) {
+  cached = value;
+  listeners.forEach((listener) => listener(value));
+}
+
+/** Shared onboarding flag so a route guard updates in the same turn the intro is finished. */
+export function useOnboarded(): { loaded: boolean; onboarded: boolean; complete: () => Promise<void> } {
+  const [onboarded, setOnboarded] = useState(() => cached === true);
+  const [loaded, setLoaded] = useState(() => cached !== null);
+
+  useEffect(() => {
+    let alive = true;
+    const listener: Listener = (value) => {
+      if (!alive) return;
+      setOnboarded(value);
+      setLoaded(true);
+    };
+    listeners.add(listener);
+    if (cached === null) {
+      readJson<boolean>(ONBOARDING_STORAGE_KEY, false).then((value) => {
+        if (alive && cached === null) publish(value);
+      });
+    }
+    return () => {
+      alive = false;
+      listeners.delete(listener);
+    };
+  }, []);
+
+  const complete = async () => {
+    publish(true);
+    await writeJson(ONBOARDING_STORAGE_KEY, true);
+  };
+
+  return { loaded, onboarded, complete };
+}
 
 export const ONBOARDING_SLIDES = [
   {
