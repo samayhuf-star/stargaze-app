@@ -12,10 +12,10 @@ import { GuideOverlay } from '../components/GuideOverlay';
 import { Pill } from '../components/Pill';
 import rawSky from '../data/sky-data.json';
 import { SUPPORT_EMAIL, TERMS_URL } from '../lib/config';
-import { ONBOARDING_STORAGE_KEY } from '../lib/onboarding';
+import { appGate } from '../lib/gate';
+import { useOnboarded } from '../lib/onboarding';
 import { useFavorites } from '../lib/favorites';
 import { useObserver } from '../lib/location';
-import { usePersisted } from '../lib/storage';
 import { useDeviceView } from '../lib/orientation';
 import { usePro } from '../lib/purchases';
 import { issObject, loadIssTle, makeSatrec } from '../sky/satellite';
@@ -34,7 +34,8 @@ export default function SkyScreen() {
   useKeepAwake();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const { isPro, openPaywall, unconfigured, devTogglePro, restore, manageSubscription } = usePro();
+  const { isPro, ready, openPaywall, unconfigured, devTogglePro, restore, manageSubscription } = usePro();
+  const { loaded: onboardedLoaded, onboarded } = useOnboarded();
   const { observer, source, permission: locPermission } = useObserver();
   const [camPermission, requestCamPermission] = useCameraPermissions();
 
@@ -51,7 +52,6 @@ export default function SkyScreen() {
   const [alignTarget, setAlignTarget] = useState<SkyObject | null>(null);
   const [findOpen, setFindOpen] = useState(false);
   const [findEntry, setFindEntry] = useState<SearchEntry | null>(null);
-  const [onboarded, , onboardedLoaded] = usePersisted<boolean>(ONBOARDING_STORAGE_KEY, false);
   const favorites = useFavorites();
   const [issOn, setIssOn] = useState(false);
   const [issRec, setIssRec] = useState<ReturnType<typeof makeSatrec> | null>(null);
@@ -226,7 +226,16 @@ export default function SkyScreen() {
       ? 'Now'
       : `${offsetMin > 0 ? '+' : '−'}${Math.floor(Math.abs(offsetMin) / 60)}h ${Math.abs(offsetMin) % 60}m · ${date.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`;
 
-  if (onboardedLoaded && !onboarded) return <Redirect href="/onboarding" />;
+  const gate = appGate({
+    onboardedLoaded,
+    purchasesReady: ready,
+    onboarded,
+    isPro,
+    purchasesConfigured: !unconfigured,
+  });
+  if (gate === 'loading') return <View style={styles.root} />;
+  if (gate === 'onboarding') return <Redirect href="/onboarding" />;
+  if (gate === 'paywall') return <Redirect href="/paywall" />;
 
   return (
     <View style={styles.root} {...pan.panHandlers}>

@@ -17,6 +17,16 @@ export const PRO_ENTITLEMENT = 'pro';
 
 const IOS_KEY = process.env.EXPO_PUBLIC_RC_IOS_KEY ?? '';
 
+type OfferController = {
+  packages: RawPackage[];
+  status: OfferStatus;
+  eligibility: Record<string, Eligibility>;
+  busy: boolean;
+  purchase: (productIdentifier: string) => void;
+  restore: () => void;
+  retry: () => void;
+};
+
 type ProContextValue = {
   isPro: boolean;
   ready: boolean;
@@ -27,6 +37,7 @@ type ProContextValue = {
   manageSubscription: () => Promise<void>;
   /** Development only: flips Pro on and off so gated UI can be tested before RevenueCat is set up. */
   devTogglePro: () => void;
+  offer: OfferController;
 };
 
 const ProContext = createContext<ProContextValue | null>(null);
@@ -122,7 +133,7 @@ export function ProProvider({ children }: { children: ReactNode }) {
   }, [unconfigured, closePaywall]);
 
   useEffect(() => {
-    if (!paywallOpen || unconfigured) return;
+    if (unconfigured || !ready) return;
     let active = true;
     (async () => {
       try {
@@ -159,7 +170,7 @@ export function ProProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [paywallOpen, unconfigured, attempt]);
+  }, [unconfigured, ready, attempt]);
 
   const openPaywall = useCallback(async (source = 'unknown') => {
     if (unconfigured) {
@@ -232,10 +243,29 @@ export function ProProvider({ children }: { children: ReactNode }) {
   }, [unconfigured]);
 
   const rawPackages = useMemo(() => packages.map(toRaw), [packages]);
+  const offer = useMemo<OfferController>(
+    () => ({
+      packages: rawPackages,
+      status: offerStatus === 'loading' && rawPackages.length > 0 ? 'ready' : offerStatus,
+      eligibility,
+      busy,
+      purchase: (productIdentifier: string) => {
+        void purchasePlan(productIdentifier);
+      },
+      restore: () => {
+        void restoreFromPaywall();
+      },
+      retry: () => {
+        setOfferStatus('loading');
+        setAttempt((n) => n + 1);
+      },
+    }),
+    [rawPackages, offerStatus, eligibility, busy, purchasePlan, restoreFromPaywall],
+  );
 
   const value = useMemo<ProContextValue>(
-    () => ({ isPro, ready, unconfigured, openPaywall, restore, manageSubscription, devTogglePro: () => setIsPro((p) => !p) }),
-    [isPro, ready, unconfigured, openPaywall, restore, manageSubscription],
+    () => ({ isPro, ready, unconfigured, openPaywall, restore, manageSubscription, devTogglePro: () => setIsPro((p) => !p), offer }),
+    [isPro, ready, unconfigured, openPaywall, restore, manageSubscription, offer],
   );
   return (
     <ProContext.Provider value={value}>
@@ -250,20 +280,13 @@ export function ProProvider({ children }: { children: ReactNode }) {
         <SafeAreaProvider initialMetrics={initialWindowMetrics}>
           {paywallOpen ? (
             <PaywallScreen
-              packages={rawPackages}
-              status={offerStatus === 'loading' && rawPackages.length > 0 ? 'ready' : offerStatus}
-              eligibility={eligibility}
-              busy={busy}
-              onPurchase={(productIdentifier) => {
-                void purchasePlan(productIdentifier);
-              }}
-              onRestore={() => {
-                void restoreFromPaywall();
-              }}
-              onRetry={() => {
-                setOfferStatus('loading');
-                setAttempt((n) => n + 1);
-              }}
+              packages={offer.packages}
+              status={offer.status}
+              eligibility={offer.eligibility}
+              busy={offer.busy}
+              onPurchase={offer.purchase}
+              onRestore={offer.restore}
+              onRetry={offer.retry}
               onDismiss={() => closePaywall(false)}
             />
           ) : null}
@@ -277,4 +300,8 @@ export function usePro(): ProContextValue {
   const ctx = useContext(ProContext);
   if (!ctx) throw new Error('usePro must be used inside ProProvider');
   return ctx;
+}
+
+export function useOffer(): OfferController {
+  return usePro().offer;
 }

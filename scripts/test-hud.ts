@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { appGate } from '../src/lib/gate';
 import { findListMaxHeight } from '../src/lib/find-layout';
 import { ONBOARDING_PERMISSIONS, ONBOARDING_SLIDES, ONBOARDING_STORAGE_KEY } from '../src/lib/onboarding';
 import { COLORS, NV } from '../src/sky/theme';
@@ -32,13 +33,28 @@ ok('slide 3 is the permissions step', ONBOARDING_PERMISSIONS.map((item) => item.
 
 const index = readFileSync(resolve('src/app/index.tsx'), 'utf8');
 const onboarding = readFileSync(resolve('src/app/onboarding.tsx'), 'utf8');
+const onboardingLib = readFileSync(resolve('src/lib/onboarding.ts'), 'utf8');
 const find = readFileSync(resolve('src/components/FindSheet.tsx'), 'utf8');
 const paywall = readFileSync(resolve('src/components/Paywall.tsx'), 'utf8');
 const paywallCopy = readFileSync(resolve('src/lib/paywall.ts'), 'utf8');
 const purchases = readFileSync(resolve('src/lib/purchases.tsx'), 'utf8');
+const hardPaywall = readFileSync(resolve('src/app/paywall.tsx'), 'utf8');
+const layout = readFileSync(resolve('src/app/_layout.tsx'), 'utf8');
 
-ok('sky screen reads the v2 onboarding key', index.includes('ONBOARDING_STORAGE_KEY') && !index.includes('onboarded-v1'));
-ok('onboarding writes the v2 key', onboarding.includes('ONBOARDING_STORAGE_KEY') && !onboarding.includes('onboarded-v1'));
+ok('onboarding storage key is v2', ONBOARDING_STORAGE_KEY === 'onboarded-v2' && onboardingLib.includes("export const ONBOARDING_STORAGE_KEY = 'onboarded-v2'"));
+ok('sky screen uses the shared onboarding flag', index.includes('useOnboarded') && index.includes('appGate') && !index.includes('onboarded-v1'));
+ok('onboarding completion can open the hard paywall', onboarding.includes('complete()') && onboarding.includes("'/paywall'") && !onboarding.includes('onboarded-v1'));
+
+const ready = { onboardedLoaded: true, purchasesReady: true, purchasesConfigured: true };
+ok('not onboarded goes to onboarding', appGate({ ...ready, onboarded: false, isPro: false }) === 'onboarding');
+ok('onboarded without pro goes to the hard paywall', appGate({ ...ready, onboarded: true, isPro: false }) === 'paywall');
+ok('onboarded with pro goes to the sky', appGate({ ...ready, onboarded: true, isPro: true }) === 'sky');
+ok('storage still loading holds the gate', appGate({ ...ready, onboardedLoaded: false, onboarded: false, isPro: false }) === 'loading');
+ok('purchases still loading holds the gate', appGate({ ...ready, purchasesReady: false, onboarded: true, isPro: false }) === 'loading');
+ok('hard paywall screen cannot dismiss', hardPaywall.includes('dismissible={false}') && !hardPaywall.includes('Continue with free') && !hardPaywall.includes('Not now') && !hardPaywall.includes('Skip'));
+ok('hardware back is swallowed on the hard paywall', hardPaywall.includes('hardwareBackPress'));
+ok('paywall route locks swipe back', layout.includes('name="paywall"') && layout.includes('gestureEnabled: false') && layout.includes('fullScreenGestureEnabled: false'));
+ok('dismissible paywall still has continue with free', paywall.includes('paywall-dismiss') && paywall.includes('dismissible'));
 ok('find sheet avoids the keyboard and keeps taps', find.includes('KeyboardAvoidingView') && find.includes("behavior={Platform.OS === 'ios' ? 'padding' : 'height'}") && find.includes('keyboardShouldPersistTaps="handled"'));
 ok('paywall headline and palette are unchanged', paywallCopy.includes('See the full sky tonight') && paywall.includes('COLORS'));
 ok('purchases still buy the RevenueCat package', purchases.includes('Purchases.purchasePackage') && purchases.includes("PRO_ENTITLEMENT = 'pro'"));

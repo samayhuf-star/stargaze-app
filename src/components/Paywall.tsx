@@ -26,7 +26,9 @@ type Props = {
   onPurchase: (productIdentifier: string) => void;
   onRestore: () => void;
   onRetry: () => void;
-  onDismiss: () => void;
+  /** Dismiss control for the in-app sheet. The post-onboarding gate passes false. */
+  dismissible?: boolean;
+  onDismiss?: () => void;
 };
 
 const STARS: { top: `${number}%`; left: `${number}%`; size: number; opacity: number }[] = [
@@ -46,7 +48,7 @@ function tap() {
   Haptics.selectionAsync().catch(() => {});
 }
 
-export function PaywallScreen({ packages, status, eligibility, busy, onPurchase, onRestore, onRetry, onDismiss }: Props) {
+export function PaywallScreen({ packages, status, eligibility, busy, onPurchase, onRestore, onRetry, onDismiss, dismissible = true }: Props) {
   const insets = useSafeAreaInsets();
   const { height, width } = useWindowDimensions();
   const compact = height < 740 || width < 360;
@@ -124,18 +126,20 @@ export function PaywallScreen({ packages, status, eligibility, busy, onPurchase,
         >
           {busy ? <ActivityIndicator color="#04101f" /> : <Text style={styles.ctaText}>{label}</Text>}
         </Pressable>
-        <Pressable
-          testID="paywall-dismiss"
-          accessibilityRole="button"
-          accessibilityLabel={COPY.continueFree}
-          onPress={() => {
-            tap();
-            onDismiss();
-          }}
-          style={({ pressed }) => [styles.dismiss, pressed && styles.pressed]}
-        >
-          <Text style={styles.dismissText}>{COPY.continueFree}</Text>
-        </Pressable>
+        {dismissible ? (
+          <Pressable
+            testID="paywall-dismiss"
+            accessibilityRole="button"
+            accessibilityLabel={COPY.continueFree}
+            onPress={() => {
+              tap();
+              onDismiss?.();
+            }}
+            style={({ pressed }) => [styles.dismiss, pressed && styles.pressed]}
+          >
+            <Text style={styles.dismissText}>{COPY.continueFree}</Text>
+          </Pressable>
+        ) : null}
         <View style={styles.links}>
           <Pressable testID="paywall-restore" accessibilityRole="button" disabled={busy} hitSlop={8} onPress={onRestore} style={styles.linkHit}>
             <Text style={[styles.link, busy && styles.linkDisabled]}>{COPY.restore}</Text>
