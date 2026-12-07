@@ -1,6 +1,6 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useKeepAwake } from 'expo-keep-awake';
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useFocusEffect } from 'expo-router';
 import Slider from '@react-native-community/slider';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
@@ -12,7 +12,8 @@ import { GuideOverlay } from '../components/GuideOverlay';
 import { Pill } from '../components/Pill';
 import rawSky from '../data/sky-data.json';
 import { SUPPORT_EMAIL, TERMS_URL } from '../lib/config';
-import { appGate } from '../lib/gate';
+import { appGate, usePaywallSession } from '../lib/gate';
+import { takeFind } from '../lib/pendingFind';
 import { useOnboarded } from '../lib/onboarding';
 import { useFavorites } from '../lib/favorites';
 import { useObserver } from '../lib/location';
@@ -36,6 +37,7 @@ export default function SkyScreen() {
   const { width, height } = useWindowDimensions();
   const { isPro, ready, openPaywall, unconfigured, devTogglePro, restore, manageSubscription } = usePro();
   const { loaded: onboardedLoaded, onboarded } = useOnboarded();
+  const { dismissed: paywallDismissed } = usePaywallSession();
   const { observer, source, permission: locPermission } = useObserver();
   const [camPermission, requestCamPermission] = useCameraPermissions();
 
@@ -192,6 +194,17 @@ export default function SkyScreen() {
     [now, offsetMin, observer, live, device.status, fov],
   );
 
+  useFocusEffect(
+    useCallback(() => {
+      const id = takeFind();
+      if (!id) return;
+      const entry = catalog.find((e) => e.id === id || e.name === id);
+      if (!entry) return;
+      const timer = setTimeout(() => pickFind(entry), 0);
+      return () => clearTimeout(timer);
+    }, [catalog, pickFind]),
+  );
+
   const toggleCamera = useCallback(async () => {
     if (camera) return setCamera(false);
     if (!camPermission?.granted) {
@@ -232,6 +245,7 @@ export default function SkyScreen() {
     onboarded,
     isPro,
     purchasesConfigured: !unconfigured,
+    paywallDismissed,
   });
   if (gate === 'loading') return <View style={styles.root} />;
   if (gate === 'onboarding') return <Redirect href="/onboarding" />;

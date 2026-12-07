@@ -3,7 +3,7 @@ import { Redirect, Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { appGate } from '../lib/gate';
+import { appGate, usePaywallSession } from '../lib/gate';
 import { useOnboarded } from '../lib/onboarding';
 import { initOneSignal, resolveOneSignalAppId } from '../lib/onesignal';
 import { ProProvider, usePro } from '../lib/purchases';
@@ -12,12 +12,14 @@ function EntitlementGuard() {
   const pathname = usePathname();
   const { isPro, ready, unconfigured } = usePro();
   const { loaded, onboarded } = useOnboarded();
+  const { dismissed } = usePaywallSession();
   const gate = appGate({
     onboardedLoaded: loaded,
     purchasesReady: ready,
     onboarded,
     isPro,
     purchasesConfigured: !unconfigured,
+    paywallDismissed: dismissed,
   });
   if (gate === 'onboarding' && pathname !== '/onboarding') return <Redirect href="/onboarding" />;
   if (gate === 'paywall' && pathname !== '/paywall') return <Redirect href="/paywall" />;
@@ -44,6 +46,26 @@ export default function RootLayout() {
           <Stack.Screen
             name="privacy"
             options={{ presentation: 'modal', headerShown: true, title: 'Privacy Policy', headerStyle: { backgroundColor: '#0A0F1F' }, headerTintColor: '#F5F8FF' }}
+          />
+          <Stack.Screen
+            name="planet/[name]"
+            options={{
+              presentation: 'modal',
+              headerShown: true,
+              title: 'Planet',
+              headerStyle: { backgroundColor: '#0A0F1F' },
+              headerTintColor: '#F5F8FF',
+            }}
+          />
+          <Stack.Screen
+            name="alignments"
+            options={{
+              presentation: 'modal',
+              headerShown: true,
+              title: 'Alignments',
+              headerStyle: { backgroundColor: '#0A0F1F' },
+              headerTintColor: '#F5F8FF',
+            }}
           />
           <Stack.Screen
             name="tonight"

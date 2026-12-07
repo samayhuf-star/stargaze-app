@@ -45,16 +45,17 @@ ok('onboarding storage key is v2', ONBOARDING_STORAGE_KEY === 'onboarded-v2' && 
 ok('sky screen uses the shared onboarding flag', index.includes('useOnboarded') && index.includes('appGate') && !index.includes('onboarded-v1'));
 ok('onboarding completion can open the hard paywall', onboarding.includes('complete()') && onboarding.includes("'/paywall'") && !onboarding.includes('onboarded-v1'));
 
-const ready = { onboardedLoaded: true, purchasesReady: true, purchasesConfigured: true };
+const ready = { onboardedLoaded: true, purchasesReady: true, purchasesConfigured: true, paywallDismissed: false };
 ok('not onboarded goes to onboarding', appGate({ ...ready, onboarded: false, isPro: false }) === 'onboarding');
-ok('onboarded without pro goes to the hard paywall', appGate({ ...ready, onboarded: true, isPro: false }) === 'paywall');
+ok('onboarded without pro goes to the paywall', appGate({ ...ready, onboarded: true, isPro: false }) === 'paywall');
+ok('closing the paywall enters the free sky', appGate({ ...ready, onboarded: true, isPro: false, paywallDismissed: true }) === 'sky');
 ok('onboarded with pro goes to the sky', appGate({ ...ready, onboarded: true, isPro: true }) === 'sky');
 ok('storage still loading holds the gate', appGate({ ...ready, onboardedLoaded: false, onboarded: false, isPro: false }) === 'loading');
 ok('purchases still loading holds the gate', appGate({ ...ready, purchasesReady: false, onboarded: true, isPro: false }) === 'loading');
-ok('hard paywall screen cannot dismiss', hardPaywall.includes('dismissible={false}') && !hardPaywall.includes('Continue with free') && !hardPaywall.includes('Not now') && !hardPaywall.includes('Skip'));
-ok('hardware back is swallowed on the hard paywall', hardPaywall.includes('hardwareBackPress'));
+ok('post-onboarding paywall can close into the sky', hardPaywall.includes('onDismiss={leave}') && hardPaywall.includes('dismissPaywallForSession') === false && hardPaywall.includes('usePaywallSession'));
+ok('hardware back closes the paywall', hardPaywall.includes('hardwareBackPress') && hardPaywall.includes('leave()'));
 ok('paywall route locks swipe back', layout.includes('name="paywall"') && layout.includes('gestureEnabled: false') && layout.includes('fullScreenGestureEnabled: false'));
-ok('dismissible paywall still has continue with free', paywall.includes('paywall-dismiss') && paywall.includes('dismissible'));
+ok('every paywall screen has a close button', paywall.includes('paywall-close') && paywall.includes('×') && paywall.includes('onDismiss'));
 ok('find sheet avoids the keyboard and keeps taps', find.includes('KeyboardAvoidingView') && find.includes("behavior={Platform.OS === 'ios' ? 'padding' : 'height'}") && find.includes('keyboardShouldPersistTaps="handled"'));
 ok('paywall headline and palette are unchanged', paywallCopy.includes('See the full sky tonight') && paywall.includes('COLORS'));
 ok('purchases still buy the RevenueCat package', purchases.includes('Purchases.purchasePackage') && purchases.includes("PRO_ENTITLEMENT = 'pro'"));
@@ -65,6 +66,8 @@ for (const [name, text] of [
   ['onboarding copy', [...ONBOARDING_SLIDES.flatMap((slide) => [slide.title, slide.body]), ...ONBOARDING_PERMISSIONS.flatMap((item) => [item.name, item.why])].join('\n')],
   ['onboarding screen', onboarding],
   ['find sheet', find],
+  ['planet card', readFileSync(resolve('src/app/planet/[name].tsx'), 'utf8')],
+  ['alignments', readFileSync(resolve('src/app/alignments.tsx'), 'utf8')],
 ] as const) {
   const hit = forbidden.find((pattern) => pattern.test(text));
   ok(`${name} has no AI or medical claims`, !hit, hit ? String(hit) : '');

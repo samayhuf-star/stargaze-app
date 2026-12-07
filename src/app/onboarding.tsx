@@ -33,6 +33,7 @@ export default function Onboarding() {
       onboarded: true,
       isPro,
       purchasesConfigured: !unconfigured,
+      paywallDismissed: false,
     });
     router.replace(next === 'paywall' ? '/paywall' : '/');
   };

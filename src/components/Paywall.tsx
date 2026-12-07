@@ -72,9 +72,22 @@ export function PaywallScreen({ packages, status, eligibility, busy, onPurchase,
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 12) }]} testID="paywall-screen">
       <StarField />
+      <Pressable
+        testID="paywall-close"
+        accessibilityRole="button"
+        accessibilityLabel="Close"
+        hitSlop={10}
+        onPress={() => {
+          tap();
+          onDismiss?.();
+        }}
+        style={[styles.close, { top: Math.max(insets.top, 12) }]}
+      >
+        <Text style={styles.closeMark}>×</Text>
+      </Pressable>
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: compact ? 8 : 16 }]}
+        contentContainerStyle={[styles.scrollContent, { paddingTop: 28, paddingBottom: compact ? 8 : 16 }]}
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.eyebrow}>{COPY.eyebrow}</Text>
@@ -203,6 +216,18 @@ function PlanRow({ plan, selected, onPress }: { plan: DisplayPlan; selected: boo
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#03050d' },
+  close: {
+    position: 'absolute',
+    right: 16,
+    zIndex: 3,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.1)',
+  },
+  closeMark: { color: COLORS.text, fontSize: 28, lineHeight: 32, fontWeight: '400' },
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: 20, gap: 12 },
   eyebrow: { color: COLORS.accent, fontSize: 12, fontWeight: '800', letterSpacing: 1.4, textTransform: 'uppercase', marginTop: 6 },
