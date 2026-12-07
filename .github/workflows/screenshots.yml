@@ -57,11 +57,11 @@ jobs:
           set -euo pipefail
           cd ios
           WS="$(ls -d *.xcworkspace | head -1)"
-          SCHEME="$(xcodebuild -workspace "$WS" -list | awk '/Schemes:/{getline; gsub(/^ +/,""); print; exit}')"
-          echo "Workspace $WS scheme $SCHEME"
+          echo "Workspace $WS"
+          xcodebuild -workspace "$WS" -list
           xcodebuild \
             -workspace "$WS" \
-            -scheme "$SCHEME" \
+            -scheme Stargaze \
             -configuration Release \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
@@ -72,7 +72,12 @@ jobs:
       - name: Capture screenshots
         run: |
           set -euo pipefail
-          APP="$(find "$GITHUB_WORKSPACE/ios-build" -type d -name '*.app' | head -1)"
+          APP="$(find "$GITHUB_WORKSPACE/ios-build/Build/Products" -type d -name 'Stargaze.app' | head -1)"
+          if [ -z "$APP" ]; then
+            echo "Stargaze.app was not produced"
+            find "$GITHUB_WORKSPACE/ios-build/Build/Products" -maxdepth 3 -type d -name '*.app' || true
+            exit 1
+          fi
           echo "App: $APP"
           chmod +x scripts/capture-screenshots.sh
           scripts/capture-screenshots.sh "$APP"
