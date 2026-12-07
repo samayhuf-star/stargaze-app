@@ -71,9 +71,10 @@ capture_set() {
     num="$(printf '%02d' "$i")"
     xcrun simctl terminate "$udid" "$BUNDLE" 2>/dev/null || true
     sleep 1
-    xcrun simctl openurl "$udid" "stargaze://shot?shot=${shot}"
+    # Launch directly. simctl openurl stops on an "Open in Stargaze?" dialog.
+    SIMCTL_CHILD_STARGAZE_SHOT="$shot" xcrun simctl launch "$udid" "$BUNDLE"
     # Cold start plus the night-sky calculation.
-    sleep 12
+    sleep 14
     local file="$dir/${num}-${shot}.png"
     xcrun simctl io "$udid" screenshot "$file"
     local w h
@@ -82,6 +83,14 @@ capture_set() {
     echo "$label $num-$shot ${w}x${h}"
     i=$((i + 1))
   done
+  local distinct
+  distinct="$(find "$dir" -name '*.png' -exec md5 -q {} \; | sort -u | wc -l | tr -d ' ')"
+  echo "$label distinct pngs: $distinct"
+  if [[ "$distinct" -lt 6 ]]; then
+    echo "$label screenshots did not change between shots" >&2
+    xcrun simctl spawn "$udid" log show --last 3m --style compact --predicate 'eventMessage CONTAINS "STARGAZE_SHOT"' | tail -n 40 >&2 || true
+    exit 1
+  fi
   xcrun simctl shutdown "$udid" || true
 }
 

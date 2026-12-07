@@ -29,11 +29,14 @@ export function subscribeShot(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
+export function shotFromName(value: string | null | undefined): Shot | null {
+  return (SHOTS as readonly string[]).includes(value ?? '') ? (value as Shot) : null;
+}
+
 export function shotFromUrl(url: string | null): Shot {
   if (!url) return 'sky';
   const query = url.split('?')[1] ?? '';
-  const value = new URLSearchParams(query).get('shot');
-  return (SHOTS as readonly string[]).includes(value ?? '') ? (value as Shot) : 'sky';
+  return shotFromName(new URLSearchParams(query).get('shot')) ?? 'sky';
 }
 
 export function pathForShot(next: Shot): string {

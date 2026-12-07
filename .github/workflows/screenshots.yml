@@ -52,6 +52,31 @@ jobs:
       - name: Prebuild the iOS project
         run: npx expo prebuild -p ios --non-interactive
 
+      - name: Pass the screenshot name into the app
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = next(Path("ios").rglob("AppDelegate.swift"), None)
+          if path is None:
+              raise SystemExit("AppDelegate.swift was not generated")
+          text = path.read_text()
+          needle = "didFinishLaunchingWithOptions"
+          idx = text.find(needle)
+          if idx < 0:
+              raise SystemExit(f"{path} has no didFinishLaunchingWithOptions")
+          brace = text.find("{", idx)
+          insert = """
+              if let shot = ProcessInfo.processInfo.environment["STARGAZE_SHOT"], !shot.isEmpty {
+                UserDefaults.standard.set(shot, forKey: "screenshotShot")
+                NSLog("STARGAZE_SHOT=%@", shot)
+              }
+          """
+          if "STARGAZE_SHOT" not in text:
+              text = text[: brace + 1] + insert + text[brace + 1 :]
+              path.write_text(text)
+          print(f"patched {path}")
+          PY
+
       - name: Build for the simulator
         run: |
           set -euo pipefail
