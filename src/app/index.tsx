@@ -83,8 +83,8 @@ export default function SkyScreen() {
     const jupiter = planetCard('Jupiter', SCREENSHOT_OBS, SCREENSHOT_NOW);
     const az = jupiter?.az ?? 100;
     const alt = Math.max(18, Math.min(40, jupiter?.alt ?? 26));
-    // West of Orion, so the finder arrow is on screen and star names do not stack.
-    if (shot === 'find') return { az: (az + 120) % 360, alt: 38, fov: 55 };
+    // Clear of the finder chip, so planet names are not drawn on top of it.
+    if (shot === 'find') return { az: (az + 155) % 360, alt: 40, fov: 55 };
     return { az, alt, fov: 55 };
   }, [shot]);
   const view: SkyView = shotView ?? (sensorsOk ? { az: device.az, alt: clampAlt(device.alt), fov } : { ...manual, fov });
@@ -341,7 +341,7 @@ export default function SkyScreen() {
         />
 
         {SCREENSHOT_MODE ? (
-          <View style={styles.pills}>
+          <View style={styles.shotPills}>
             <Pill label="Drag" night={night} onPress={() => {}} />
             <Pill label="Camera" night={night} onPress={() => {}} />
             <Pill label="Find" night={night} onPress={() => {}} />
@@ -455,6 +455,7 @@ const styles = StyleSheet.create({
   sliderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 },
   timeLabel: { fontSize: 14, fontWeight: '800', letterSpacing: 0.2 },
   pills: { gap: 8, paddingRight: 14 },
+  shotPills: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(5,7,14,0.62)' },
   sheet: { backgroundColor: NV.raised, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, borderColor: NV.glassBorder, padding: 20, gap: 18 },
   sheetTitle: { color: NV.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.2 },
