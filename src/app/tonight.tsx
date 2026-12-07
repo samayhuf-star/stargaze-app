@@ -7,6 +7,7 @@ import { tonightPlanner } from '../sky/engine';
 import { planetCard, PLANETS } from '../sky/planets';
 import { loadIssTle, makeSatrec, nextIssPass, type IssPass } from '../sky/satellite';
 import { upcomingShowers } from '../sky/showers';
+import { SCREENSHOT_MODE, SCREENSHOT_NOW } from '../lib/screenshot';
 import { NV } from '../sky/theme';
 
 const fmt = (d: Date | null) => (d ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—');
@@ -14,7 +15,7 @@ const fmt = (d: Date | null) => (d ? d.toLocaleTimeString([], { hour: 'numeric',
 export default function Tonight() {
   const { isPro, openPaywall } = usePro();
   const { observer } = useObserver();
-  const now = useMemo(() => new Date(), []);
+  const now = useMemo(() => (SCREENSHOT_MODE ? SCREENSHOT_NOW : new Date()), []);
   const planets = useMemo(() => PLANETS.map((p) => planetCard(p.id, observer, now)).filter((p): p is NonNullable<typeof p> => !!p), [observer, now]);
   const rows = useMemo(() => tonightPlanner(now, observer), [observer, now]);
   const showers = useMemo(() => upcomingShowers(new Date(), 4), []);

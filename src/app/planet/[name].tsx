@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useObserver } from '../../lib/location';
+import { SCREENSHOT_MODE, SCREENSHOT_NOW } from '../../lib/screenshot';
 import { requestFind } from '../../lib/pendingFind';
 import { usePro } from '../../lib/purchases';
 import { bestNights, compass, planetCard, type Visibility } from '../../sky/planets';
@@ -18,10 +19,10 @@ const RATING_COLOR: Record<Visibility, string> = {
 };
 
 export default function PlanetScreen() {
-  const { name } = useLocalSearchParams<{ name: string }>();
+  const { name, focus } = useLocalSearchParams<{ name: string; focus?: string }>();
   const { observer } = useObserver();
   const { isPro, openPaywall } = usePro();
-  const now = useMemo(() => new Date(), []);
+  const now = useMemo(() => (SCREENSHOT_MODE ? SCREENSHOT_NOW : new Date()), []);
   const card = useMemo(() => (name ? planetCard(name, observer, now) : null), [name, observer, now]);
   const week = useMemo(() => (name && isPro ? bestNights(name, observer, now, 7) : []), [name, observer, now, isPro]);
 
@@ -38,6 +39,7 @@ export default function PlanetScreen() {
       <Text style={styles.kicker}>{card.optics === 'naked-eye' ? 'Naked-eye planet' : card.optics === 'binoculars' ? 'Binocular object' : 'Telescope object'}</Text>
       <Text style={styles.title}>{card.id}</Text>
       <Text style={[styles.rating, { color: RATING_COLOR[card.rating] }]}>{card.rating}</Text>
+      {focus === 'week' ? <WeekBlock week={week} isPro={isPro} onPro={() => openPaywall('planet_week')} /> : null}
       <Text style={styles.muted}>
         {card.alt >= 0 ? `${card.alt.toFixed(0)}° up, toward ${compass(card.az)}` : 'Below the horizon right now'} · in {card.constellation}
       </Text>
@@ -65,6 +67,15 @@ export default function PlanetScreen() {
         <Text style={styles.buttonText}>Find it</Text>
       </Pressable>
 
+      {focus === 'week' ? null : <WeekBlock week={week} isPro={isPro} onPro={() => openPaywall('planet_week')} />}
+
+    </ScrollView>
+  );
+}
+
+function WeekBlock({ week, isPro, onPro }: { week: ReturnType<typeof bestNights>; isPro: boolean; onPro: () => void }) {
+  return (
+    <>
       <Text style={styles.section}>Best nights this week</Text>
       {isPro ? (
         week.map((night) => (
@@ -77,13 +88,13 @@ export default function PlanetScreen() {
           </View>
         ))
       ) : (
-        <Pressable style={styles.lock} onPress={() => openPaywall('planet_week')} accessibilityRole="button">
+        <Pressable style={styles.lock} onPress={onPro} accessibilityRole="button">
           <Text style={styles.name}>Seven nights, with the best time and direction</Text>
           <Text style={styles.muted}>Included with Pro. The card above stays free.</Text>
           <Text style={styles.time}>See Pro</Text>
         </Pressable>
       )}
-    </ScrollView>
+    </>
   );
 }
 

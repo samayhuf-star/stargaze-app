@@ -1,5 +1,6 @@
 import * as Location from 'expo-location';
 import { useEffect, useState } from 'react';
+import { SCREENSHOT_MODE, SCREENSHOT_OBS } from '../lib/screenshot';
 import type { Observer } from '../sky/types';
 
 /** Used until a GPS fix arrives, or when permission is denied. */
@@ -12,9 +13,14 @@ export type ObserverState = {
 };
 
 export function useObserver(): ObserverState {
-  const [state, setState] = useState<ObserverState>({ observer: FALLBACK_OBSERVER, source: 'default', permission: 'unknown' });
+  const [state, setState] = useState<ObserverState>(
+    SCREENSHOT_MODE
+      ? { observer: SCREENSHOT_OBS, source: 'gps', permission: 'granted' }
+      : { observer: FALLBACK_OBSERVER, source: 'default', permission: 'unknown' },
+  );
 
   useEffect(() => {
+    if (SCREENSHOT_MODE) return;
     let cancelled = false;
     (async () => {
       try {

@@ -11,6 +11,8 @@ import { Alert, Modal, Platform } from 'react-native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { PaywallScreen } from '../components/Paywall';
 import type { Eligibility, OfferStatus, RawPackage } from './paywall';
+import { SCREENSHOT_MODE, SCREENSHOT_PACKAGES } from './screenshot';
+import { useScreenshotShot } from './useScreenshotShot';
 
 /** Entitlement identifier configured in the RevenueCat dashboard. */
 export const PRO_ENTITLEMENT = 'pro';
@@ -78,9 +80,11 @@ function toRaw(pkg: PurchasesPackage): RawPackage {
 }
 
 export function ProProvider({ children }: { children: ReactNode }) {
-  const unconfigured = Platform.OS !== 'ios' || IOS_KEY.length === 0;
+  const shot = useScreenshotShot();
+  const unconfigured = SCREENSHOT_MODE ? false : Platform.OS !== 'ios' || IOS_KEY.length === 0;
   const [isPro, setIsPro] = useState(false);
-  const [ready, setReady] = useState(unconfigured);
+  const [ready, setReady] = useState(SCREENSHOT_MODE || unconfigured);
+  const shownPro = SCREENSHOT_MODE ? shot !== 'paywall' : isPro;
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [packages, setPackages] = useState<PurchasesPackage[]>([]);
   const [offerStatus, setOfferStatus] = useState<OfferStatus>('loading');
@@ -98,7 +102,7 @@ export function ProProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (unconfigured) return;
+    if (SCREENSHOT_MODE || unconfigured) return;
     let active = true;
     (async () => {
       try {
@@ -133,7 +137,7 @@ export function ProProvider({ children }: { children: ReactNode }) {
   }, [unconfigured, closePaywall]);
 
   useEffect(() => {
-    if (unconfigured || !ready) return;
+    if (SCREENSHOT_MODE || unconfigured || !ready) return;
     let active = true;
     (async () => {
       try {
@@ -173,6 +177,7 @@ export function ProProvider({ children }: { children: ReactNode }) {
   }, [unconfigured, ready, attempt]);
 
   const openPaywall = useCallback(async (source = 'unknown') => {
+    if (SCREENSHOT_MODE) return false;
     if (unconfigured) {
       Alert.alert('Purchases not set up', 'Add EXPO_PUBLIC_RC_IOS_KEY (see .env.example) and build a development client to test the paywall.');
       return false;
@@ -242,11 +247,11 @@ export function ProProvider({ children }: { children: ReactNode }) {
     }
   }, [unconfigured]);
 
-  const rawPackages = useMemo(() => packages.map(toRaw), [packages]);
+  const rawPackages = useMemo(() => (SCREENSHOT_MODE ? SCREENSHOT_PACKAGES : packages.map(toRaw)), [packages]);
   const offer = useMemo<OfferController>(
     () => ({
       packages: rawPackages,
-      status: offerStatus === 'loading' && rawPackages.length > 0 ? 'ready' : offerStatus,
+      status: SCREENSHOT_MODE ? 'ready' : offerStatus === 'loading' && rawPackages.length > 0 ? 'ready' : offerStatus,
       eligibility,
       busy,
       purchase: (productIdentifier: string) => {
@@ -264,8 +269,8 @@ export function ProProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<ProContextValue>(
-    () => ({ isPro, ready, unconfigured, openPaywall, restore, manageSubscription, devTogglePro: () => setIsPro((p) => !p), offer }),
-    [isPro, ready, unconfigured, openPaywall, restore, manageSubscription, offer],
+    () => ({ isPro: shownPro, ready: SCREENSHOT_MODE ? true : ready, unconfigured, openPaywall, restore, manageSubscription, devTogglePro: () => setIsPro((p) => !p), offer }),
+    [shownPro, ready, unconfigured, openPaywall, restore, manageSubscription, offer],
   );
   return (
     <ProContext.Provider value={value}>

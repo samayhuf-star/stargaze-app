@@ -6,6 +6,7 @@ import { PaywallScreen } from '../components/Paywall';
 import { appGate, usePaywallSession } from '../lib/gate';
 import { useOnboarded } from '../lib/onboarding';
 import { useOffer, usePro } from '../lib/purchases';
+import { SCREENSHOT_MODE } from '../lib/screenshot';
 import { NV } from '../sky/theme';
 
 /** Shown after onboarding. Close enters the free sky for the rest of this session. */
@@ -29,7 +30,7 @@ export default function PostOnboardingPaywall() {
   }, [leave]);
 
   useEffect(() => {
-    if (unconfigured) return;
+    if (SCREENSHOT_MODE || unconfigured) return;
     Purchases.setAttributes({ paywall_source: 'onboarding' });
   }, [unconfigured]);
 

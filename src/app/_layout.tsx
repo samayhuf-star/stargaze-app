@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
-import { Redirect, Stack, usePathname } from 'expo-router';
+import { Redirect, Stack, useGlobalSearchParams, usePathname } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -7,6 +8,20 @@ import { appGate, usePaywallSession } from '../lib/gate';
 import { useOnboarded } from '../lib/onboarding';
 import { initOneSignal, resolveOneSignalAppId } from '../lib/onesignal';
 import { ProProvider, usePro } from '../lib/purchases';
+import { pathForShot, SCREENSHOT_MODE } from '../lib/screenshot';
+import { useScreenshotShot } from '../lib/useScreenshotShot';
+
+function ScreenshotNav() {
+  const shot = useScreenshotShot();
+  const pathname = usePathname();
+  const params = useGlobalSearchParams<{ focus?: string }>();
+  if (!SCREENSHOT_MODE) return null;
+  const target = pathForShot(shot);
+  const pathOnly = target.split('?')[0];
+  const wantWeek = target.includes('focus=week');
+  if (pathname !== pathOnly || (wantWeek && params.focus !== 'week')) return <Redirect href={target} />;
+  return null;
+}
 
 function EntitlementGuard() {
   const pathname = usePathname();
@@ -29,6 +44,10 @@ function EntitlementGuard() {
 
 export default function RootLayout() {
   useEffect(() => {
+    if (SCREENSHOT_MODE) {
+      SplashScreen.hideAsync().catch(() => {});
+      return;
+    }
     const extra = Constants.expoConfig?.extra;
     const fromExtra = extra && typeof extra.oneSignalAppId === 'string' ? extra.oneSignalAppId : null;
     void initOneSignal(resolveOneSignalAppId(process.env.EXPO_PUBLIC_ONESIGNAL_APP_ID, fromExtra));
@@ -39,6 +58,7 @@ export default function RootLayout() {
       <ProProvider>
         <StatusBar style="light" />
         <EntitlementGuard />
+        <ScreenshotNav />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#05070E' } }}>
           <Stack.Screen name="index" />
           <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />

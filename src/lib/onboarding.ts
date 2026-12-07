@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { getShot, SCREENSHOT_MODE, subscribeShot } from './screenshot';
 import { readJson, writeJson } from './storage';
 
 /** New key so testers who finished onboarded-v1 on build 10 see this flow once. Favourites and purchases are stored separately. */
@@ -19,6 +20,7 @@ function publish(value: boolean) {
 export function useOnboarded(): { loaded: boolean; onboarded: boolean; complete: () => Promise<void> } {
   const [onboarded, setOnboarded] = useState(() => cached === true);
   const [loaded, setLoaded] = useState(() => cached !== null);
+  const [shot, setCurrentShot] = useState(getShot);
 
   useEffect(() => {
     let alive = true;
@@ -33,11 +35,17 @@ export function useOnboarded(): { loaded: boolean; onboarded: boolean; complete:
         if (alive && cached === null) publish(value);
       });
     }
+    const unsubShot = SCREENSHOT_MODE ? subscribeShot(() => setCurrentShot(getShot())) : undefined;
     return () => {
       alive = false;
       listeners.delete(listener);
+      unsubShot?.();
     };
   }, []);
+
+  if (SCREENSHOT_MODE) {
+    return { loaded: true, onboarded: shot !== 'onboarding', complete: async () => {} };
+  }
 
   const complete = async () => {
     publish(true);

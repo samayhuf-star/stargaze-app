@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 import { HorizonArc, OrbitSketch } from '../components/SkyDiagrams';
 import { useObserver } from '../lib/location';
 import { usePro } from '../lib/purchases';
+import { SCREENSHOT_MODE, SCREENSHOT_NOW } from '../lib/screenshot';
 import { alignmentNight, nightSearchStart } from '../sky/planets';
 import { NV } from '../sky/theme';
 
@@ -14,7 +15,7 @@ export default function Alignments() {
   const { isPro, openPaywall } = usePro();
   const [offset, setOffset] = useState(0);
   const night = useMemo(() => {
-    const start = nightSearchStart(new Date());
+    const start = nightSearchStart(SCREENSHOT_MODE ? SCREENSHOT_NOW : new Date());
     start.setDate(start.getDate() + offset);
     return alignmentNight(observer, start);
   }, [observer, offset]);

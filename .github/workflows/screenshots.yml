@@ -1,0 +1,85 @@
+# App Store screenshots on a free GitHub-hosted Mac. Not used for store upload.
+# Expo SDK 58 needs Xcode 26.4 or newer. macos-15 images stop at Xcode 26.3,
+# so this job uses macos-26 and selects an Xcode that meets that bar.
+name: App Store screenshots
+
+on:
+  push:
+    branches:
+      - 'screenshots/**'
+  workflow_dispatch:
+
+jobs:
+  capture:
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      EXPO_PUBLIC_SCREENSHOT_MODE: "1"
+      EXPO_NO_TELEMETRY: "1"
+      CI: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          if [ -d /Applications/Xcode_26.6.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.6.app
+          elif [ -d /Applications/Xcode_26.4.1.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.4.1.app
+          elif [ -d /Applications/Xcode_26.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.4.app
+          else
+            echo "No Xcode 26.4+ found"
+            ls /Applications | grep -i xcode || true
+            exit 1
+          fi
+          xcodebuild -version
+          xcrun simctl list devices available
+
+      - name: Use UTC
+        run: sudo systemsetup -settimezone GMT || sudo ln -sfn /usr/share/zoneinfo/UTC /etc/localtime
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      - name: Prebuild the iOS project
+        run: npx expo prebuild -p ios --non-interactive
+
+      - name: Build for the simulator
+        run: |
+          set -euo pipefail
+          cd ios
+          WS="$(ls -d *.xcworkspace | head -1)"
+          SCHEME="$(xcodebuild -workspace "$WS" -list | awk '/Schemes:/{getline; gsub(/^ +/,""); print; exit}')"
+          echo "Workspace $WS scheme $SCHEME"
+          xcodebuild \
+            -workspace "$WS" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$GITHUB_WORKSPACE/ios-build" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Capture screenshots
+        run: |
+          set -euo pipefail
+          APP="$(find "$GITHUB_WORKSPACE/ios-build" -type d -name '*.app' | head -1)"
+          echo "App: $APP"
+          chmod +x scripts/capture-screenshots.sh
+          scripts/capture-screenshots.sh "$APP"
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: stargaze-screens-1.2.0
+          path: screenshots-out
+          if-no-files-found: error

@@ -23,6 +23,9 @@ import { issObject, loadIssTle, makeSatrec } from '../sky/satellite';
 import { SkyCanvas, type SkyOptions } from '../sky/SkyCanvas';
 import { buildCatalog, computeAlign, guideTo, locateEntry, pickAlignTarget, type SearchEntry } from '../sky/align';
 import { clampAlt, makeProjector } from '../sky/projection';
+import { SCREENSHOT_MODE, SCREENSHOT_NOW, SCREENSHOT_OBS } from '../lib/screenshot';
+import { useScreenshotShot } from '../lib/useScreenshotShot';
+import { planetCard } from '../sky/planets';
 import { NIGHT_RED, NV } from '../sky/theme';
 import type { SkyData, SkyObject, View as SkyView } from '../sky/types';
 
@@ -41,8 +44,9 @@ export default function SkyScreen() {
   const { observer, source, permission: locPermission } = useObserver();
   const [camPermission, requestCamPermission] = useCameraPermissions();
 
-  const [live, setLive] = useState(true);
-  const [camera, setCamera] = useState(true);
+  const shot = useScreenshotShot();
+  const [live, setLive] = useState(!SCREENSHOT_MODE);
+  const [camera, setCamera] = useState(!SCREENSHOT_MODE);
   const [lines, setLines] = useState(true);
   const [labels, setLabels] = useState(true);
   const [night, setNight] = useState(false);
@@ -61,19 +65,28 @@ export default function SkyScreen() {
   const [offsetMin, setOffsetMin] = useState(0);
   const [selected, setSelected] = useState<SkyObject | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => (SCREENSHOT_MODE ? SCREENSHOT_NOW.getTime() : Date.now()));
 
   const device = useDeviceView(live, invertTilt, headingOffset, altOffset);
   const [manual, setManual] = useState<SkyView>({ az: 180, alt: 35, fov: 60 });
   const [fov, setFov] = useState(60);
 
   useEffect(() => {
+    if (SCREENSHOT_MODE) return;
     const t = setInterval(() => setNow(Date.now()), 15000);
     return () => clearInterval(t);
   }, []);
 
   const sensorsOk = live && device.status === 'ok';
-  const view: SkyView = sensorsOk ? { az: device.az, alt: clampAlt(device.alt), fov } : { ...manual, fov };
+  const shotView = useMemo(() => {
+    if (!SCREENSHOT_MODE) return null;
+    const jupiter = planetCard('Jupiter', SCREENSHOT_OBS, SCREENSHOT_NOW);
+    const az = jupiter?.az ?? 100;
+    const alt = Math.max(18, Math.min(40, jupiter?.alt ?? 26));
+    if (shot === 'find') return { az: (az + 90) % 360, alt: 18, fov: 60 };
+    return { az, alt, fov: 55 };
+  }, [shot]);
+  const view: SkyView = shotView ?? (sensorsOk ? { az: device.az, alt: clampAlt(device.alt), fov } : { ...manual, fov });
 
   // Keep refs so the PanResponder (created once) always sees current values.
   const viewRef = useRef(view);
@@ -147,11 +160,12 @@ export default function SkyScreen() {
     [issOn, issRec, issTick, offsetMin, latKey, lonKey],
   );
   const catalog = useMemo(() => buildCatalog(sky), []);
+  const activeFind = (SCREENSHOT_MODE && shot === 'find' ? catalog.find((e) => e.id === 'Jupiter') : null) ?? findEntry;
   const minuteKey = Math.floor(date.getTime() / 60000);
   const findTarget = useMemo(
-    () => (findEntry ? locateEntry(sky, findEntry, new Date(minuteKey * 60000), observer) : null),
+    () => (activeFind ? locateEntry(sky, activeFind, new Date(minuteKey * 60000), observer) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [findEntry, minuteKey, latKey, lonKey],
+    [activeFind, minuteKey, latKey, lonKey],
   );
 
   const startAlign = useCallback(() => {
@@ -288,9 +302,9 @@ export default function SkyScreen() {
             <Pill label="⚙︎" onPress={() => setSettingsOpen(true)} night={night} />
           </View>
         </View>
-        {live && device.status === 'unavailable' && <Text style={styles.hint}>Motion sensors unavailable. Drag to explore the sky.</Text>}
-        {sensorsOk && device.accuracy < 2 && <Text style={styles.hint}>Compass needs calibration: wave the phone in a figure 8.</Text>}
-        {!live && <Text style={styles.hint}>Drag to look around, pinch to zoom.</Text>}
+        {!SCREENSHOT_MODE && live && device.status === 'unavailable' && <Text style={styles.hint}>Motion sensors unavailable. Drag to explore the sky.</Text>}
+        {!SCREENSHOT_MODE && sensorsOk && device.accuracy < 2 && <Text style={styles.hint}>Compass needs calibration: wave the phone in a figure 8.</Text>}
+        {!SCREENSHOT_MODE && !live && <Text style={styles.hint}>Drag to look around, pinch to zoom.</Text>}
       </View>
 
       {/* Bottom controls */}
