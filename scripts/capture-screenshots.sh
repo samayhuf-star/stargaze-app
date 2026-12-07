@@ -14,22 +14,33 @@ BUNDLE="com.samay.stargaze"
 SHOTS=(sky planet tonight alignments week find onboarding paywall)
 mkdir -p "$OUT"
 
+uuid_of() {
+  echo "$1" | grep -Eo '[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}' | head -1
+}
+
+newest_ios_runtime() {
+  xcrun simctl list runtimes | awk '/iOS/ && $0 !~ /unavailable/ { id=$NF } END { print id }'
+}
+
 pick_device() {
   local preferred="$1"
-  local udid
-  udid="$(xcrun simctl list devices available | awk -v name="$preferred" '
-    $0 ~ name && $0 !~ /unavailable/ {
-      if (match($0, /[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}/)) {
-        print substr($0, RSTART, RLENGTH); exit
-      }
-    }')"
+  local line udid type runtime
+  line="$(xcrun simctl list devices available | awk -v name="$preferred" 'index($0, name) && $0 !~ /unavailable/ { print; exit }')"
+  udid="$(uuid_of "$line")"
   if [[ -n "$udid" ]]; then
     echo "$udid"
     return
   fi
-  echo "No available simulator named: $preferred" >&2
-  xcrun simctl list devices available >&2
-  return 1
+  line="$(xcrun simctl list devicetypes | awk -v name="$preferred" 'index($0, name) { print; exit }')"
+  type="$(echo "$line" | sed -n 's/.*(\(com.apple.CoreSimulator.SimDeviceType[^)]*\)).*/\1/p')"
+  runtime="$(newest_ios_runtime)"
+  if [[ -z "$type" || -z "$runtime" ]]; then
+    echo "No simulator or device type named: $preferred" >&2
+    return 1
+  fi
+  echo "Creating $preferred on $runtime" >&2
+  udid="$(xcrun simctl create "$preferred Screenshots" "$type" "$runtime")"
+  echo "$udid"
 }
 
 boot_and_prepare() {
@@ -75,10 +86,17 @@ capture_set() {
 }
 
 echo "Host timezone: $(date +%Z)"
-LARGE="$(pick_device "iPhone 16 Pro Max" || pick_device "iPhone 17 Pro Max")"
-SMALL="$(pick_device "iPhone 11 Pro Max" || pick_device "iPhone 14 Plus" || pick_device "iPhone XS Max")"
+LARGE="$(pick_device "iPhone 17 Pro Max" || pick_device "iPhone 16 Pro Max")"
+set +e
+SMALL="$(pick_device "iPhone 11 Pro Max" || pick_device "iPhone 14 Plus" || pick_device "iPhone XS Max" || pick_device "iPhone 15 Plus")"
+set -e
 echo "6.9-class: $LARGE"
-echo "6.5-class: $SMALL"
+echo "6.5-class: ${SMALL:-missing}"
+if [[ -z "$LARGE" || -z "$SMALL" ]]; then
+  echo "iPhone device types on this runner:" >&2
+  xcrun simctl list devicetypes | grep iPhone >&2 || true
+  exit 1
+fi
 
 boot_and_prepare "$LARGE"
 capture_set "6.9" "$LARGE"
