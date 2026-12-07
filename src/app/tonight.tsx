@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useObserver } from '../lib/location';
 import { usePro } from '../lib/purchases';
 import { tonightPlanner } from '../sky/engine';
+import { planetCard, PLANETS } from '../sky/planets';
 import { loadIssTle, makeSatrec, nextIssPass, type IssPass } from '../sky/satellite';
 import { upcomingShowers } from '../sky/showers';
 import { NV } from '../sky/theme';
@@ -13,7 +14,9 @@ const fmt = (d: Date | null) => (d ? d.toLocaleTimeString([], { hour: 'numeric',
 export default function Tonight() {
   const { isPro, openPaywall } = usePro();
   const { observer } = useObserver();
-  const rows = useMemo(() => tonightPlanner(new Date(), observer), [observer]);
+  const now = useMemo(() => new Date(), []);
+  const planets = useMemo(() => PLANETS.map((p) => planetCard(p.id, observer, now)).filter((p): p is NonNullable<typeof p> => !!p), [observer, now]);
+  const rows = useMemo(() => tonightPlanner(now, observer), [observer, now]);
   const showers = useMemo(() => upcomingShowers(new Date(), 4), []);
   const [pass, setPass] = useState<IssPass | null | undefined>(undefined);
   useEffect(() => {
@@ -24,20 +27,33 @@ export default function Tonight() {
     };
   }, [observer]);
 
-  if (!isPro) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.title}>Tonight is a Pro feature</Text>
-        <Text style={styles.muted}>See when the Moon and every planet rise and set where you are.</Text>
-        <Pressable style={styles.button} onPress={async () => (await openPaywall('tonight')) || router.back()}>
-          <Text style={styles.buttonText}>See Pro</Text>
-        </Pressable>
-      </View>
-    );
-  }
-
   return (
     <ScrollView style={styles.root} contentContainerStyle={{ padding: 16, gap: 10 }}>
+      <Text style={styles.title}>Planets tonight</Text>
+      <Text style={styles.muted}>These cards are free. A week of best nights is inside each planet.</Text>
+      {planets.map((p) => (
+        <Pressable key={p.id} style={styles.row} onPress={() => router.push(`/planet/${p.id}`)} accessibilityRole="button">
+          <View style={{ flex: 1 }}>
+            <Text style={styles.name}>{p.id}</Text>
+            <Text style={styles.muted}>{p.rating} · mag {p.mag.toFixed(1)}{p.optics === 'naked-eye' ? '' : ` · ${p.optics}`}</Text>
+          </View>
+          <Text style={styles.time}>{p.alt >= 0 ? `${p.alt.toFixed(0)}° up` : 'Down'}</Text>
+        </Pressable>
+      ))}
+      <Pressable style={styles.button} onPress={() => router.push('/alignments')} accessibilityRole="button">
+        <Text style={styles.buttonText}>Planet alignments</Text>
+      </Pressable>
+      {!isPro ? (
+        <Pressable style={styles.row} onPress={() => openPaywall('tonight')} accessibilityRole="button">
+          <View style={{ flex: 1 }}>
+            <Text style={styles.name}>ISS and meteor showers</Text>
+            <Text style={styles.muted}>Rise and set times for the Moon, plus flyovers, are in Pro.</Text>
+          </View>
+          <Text style={styles.time}>See Pro</Text>
+        </Pressable>
+      ) : null}
+      {isPro ? (
+        <>
       <Text style={styles.muted}>Next 24 hours for your location. Times are in your local time zone.</Text>
       <View style={styles.row}>
         <View style={{ flex: 1 }}>
@@ -78,6 +94,8 @@ export default function Tonight() {
           </View>
         </View>
       ))}
+        </>
+      ) : null}
     </ScrollView>
   );
 }

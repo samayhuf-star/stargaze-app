@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { NIGHT_RED, NV } from '../sky/theme';
 import type { SkyObject } from '../sky/types';
@@ -27,6 +28,11 @@ export function InfoCard({ obj, night, favorite, onToggleFavorite }: { obj: SkyO
         {obj.kind !== 'sun' ? ` · mag ${obj.mag.toFixed(1)}` : ''}
       </Text>
       {obj.detail ? <Text style={[styles.line, night && { color: NIGHT_RED.label }]}>{obj.detail}</Text> : null}
+      {obj.kind === 'planet' ? (
+        <Pressable onPress={() => router.push(`/planet/${obj.id}`)} accessibilityRole="button" accessibilityLabel={`Planet details for ${obj.name}`}>
+          <Text style={{ color: accent, fontWeight: '800', fontSize: 14 }}>Details</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
