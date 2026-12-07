@@ -83,7 +83,8 @@ export default function SkyScreen() {
     const jupiter = planetCard('Jupiter', SCREENSHOT_OBS, SCREENSHOT_NOW);
     const az = jupiter?.az ?? 100;
     const alt = Math.max(18, Math.min(40, jupiter?.alt ?? 26));
-    if (shot === 'find') return { az: (az + 90) % 360, alt: 18, fov: 60 };
+    // West of Orion, so the finder arrow is on screen and star names do not stack.
+    if (shot === 'find') return { az: (az + 120) % 360, alt: 38, fov: 55 };
     return { az, alt, fov: 55 };
   }, [shot]);
   const view: SkyView = shotView ?? (sensorsOk ? { az: device.az, alt: clampAlt(device.alt), fov } : { ...manual, fov });
@@ -245,6 +246,9 @@ export default function SkyScreen() {
     showDsos: isPro && dsos,
     night,
     opaque: !showCamera,
+    labelInset: SCREENSHOT_MODE
+      ? { top: insets.top + 8, bottom: insets.bottom + 148, left: 12, right: 12 }
+      : undefined,
   };
 
   const accent = night ? NIGHT_RED.accent : NV.accent;
@@ -336,18 +340,28 @@ export default function SkyScreen() {
           }}
         />
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
-          <Pill label={live ? 'Live' : 'Drag'} active={live} night={night} onPress={() => setLive((l) => !l)} />
-          <Pill label="Camera" active={showCamera} night={night} onPress={toggleCamera} />
-          <Pill label="Find" night={night} onPress={() => setFindOpen(true)} />
-          <Pill label="Align" active={aligning} night={night} onPress={startAlign} />
-          <Pill label="Lines" active={lines} night={night} onPress={() => setLines((v) => !v)} />
-          <Pill label="Names" active={labels} night={night} onPress={() => setLabels((v) => !v)} />
-          <Pill label="Night" active={night} night={night} onPress={() => setNight((v) => !v)} />
-          <Pill label="Messier" active={isPro && dsos} night={night} badge={isPro ? undefined : 'PRO'} onPress={() => requirePro(() => setDsos((v) => !v), 'messier')} />
-          <Pill label="ISS" active={issOn} night={night} badge={isPro ? undefined : 'PRO'} onPress={() => requirePro(() => setIssOn((v) => !v), 'iss')} />
-          <Pill label="Tonight" night={night} badge={isPro ? undefined : 'PRO'} onPress={() => requirePro(() => router.push('/tonight'), 'tonight')} />
-        </ScrollView>
+        {SCREENSHOT_MODE ? (
+          <View style={styles.pills}>
+            <Pill label="Drag" night={night} onPress={() => {}} />
+            <Pill label="Camera" night={night} onPress={() => {}} />
+            <Pill label="Find" night={night} onPress={() => {}} />
+            <Pill label="Align" night={night} onPress={() => {}} />
+            <Pill label="Lines" active night={night} onPress={() => {}} />
+          </View>
+        ) : (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
+            <Pill label={live ? 'Live' : 'Drag'} active={live} night={night} onPress={() => setLive((l) => !l)} />
+            <Pill label="Camera" active={showCamera} night={night} onPress={toggleCamera} />
+            <Pill label="Find" night={night} onPress={() => setFindOpen(true)} />
+            <Pill label="Align" active={aligning} night={night} onPress={startAlign} />
+            <Pill label="Lines" active={lines} night={night} onPress={() => setLines((v) => !v)} />
+            <Pill label="Names" active={labels} night={night} onPress={() => setLabels((v) => !v)} />
+            <Pill label="Night" active={night} night={night} onPress={() => setNight((v) => !v)} />
+            <Pill label="Messier" active={isPro && dsos} night={night} badge={isPro ? undefined : 'PRO'} onPress={() => requirePro(() => setDsos((v) => !v), 'messier')} />
+            <Pill label="ISS" active={issOn} night={night} badge={isPro ? undefined : 'PRO'} onPress={() => requirePro(() => setIssOn((v) => !v), 'iss')} />
+            <Pill label="Tonight" night={night} badge={isPro ? undefined : 'PRO'} onPress={() => requirePro(() => router.push('/tonight'), 'tonight')} />
+          </ScrollView>
+        )}
       </View>
 
       <FindSheet visible={findOpen} catalog={catalog} favoriteIds={favorites.ids} onPick={pickFind} onClose={() => setFindOpen(false)} />

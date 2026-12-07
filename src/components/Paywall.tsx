@@ -16,6 +16,7 @@ import {
   type OfferStatus,
   type RawPackage,
 } from '../lib/paywall';
+import { SCREENSHOT_MODE } from '../lib/screenshot';
 import { COLORS } from '../sky/theme';
 
 type Props = {
@@ -96,15 +97,17 @@ export function PaywallScreen({ packages, status, eligibility, busy, onPurchase,
         </Text>
         <Text style={styles.subhead}>{COPY.subhead}</Text>
 
-        <View style={styles.benefitCard}>
-          {BENEFITS.map((benefit, index) => (
-            <View key={benefit.kicker} style={index > 0 ? styles.benefitDivider : undefined}>
-              <Text style={styles.kicker}>{benefit.kicker}</Text>
-              <Text style={styles.benefitTitle}>{benefit.title}</Text>
-              <Text style={styles.benefitBody}>{benefit.body}</Text>
-            </View>
-          ))}
-        </View>
+        {SCREENSHOT_MODE ? null : (
+          <View style={styles.benefitCard}>
+            {BENEFITS.map((benefit, index) => (
+              <View key={benefit.kicker} style={index > 0 ? styles.benefitDivider : undefined}>
+                <Text style={styles.kicker}>{benefit.kicker}</Text>
+                <Text style={styles.benefitTitle}>{benefit.title}</Text>
+                <Text style={styles.benefitBody}>{benefit.body}</Text>
+              </View>
+            ))}
+          </View>
+        )}
 
         <View style={styles.plans}>
           {plans.map((plan) => (

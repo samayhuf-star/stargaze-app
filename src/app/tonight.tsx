@@ -53,7 +53,7 @@ export default function Tonight() {
           <Text style={styles.time}>See Pro</Text>
         </Pressable>
       ) : null}
-      {isPro ? (
+      {isPro && !SCREENSHOT_MODE ? (
         <>
       <Text style={styles.muted}>Next 24 hours for your location. Times are in your local time zone.</Text>
       <View style={styles.row}>

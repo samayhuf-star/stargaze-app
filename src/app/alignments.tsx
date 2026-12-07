@@ -60,7 +60,7 @@ export default function Alignments() {
 
       <Text style={styles.section}>From above the Sun</Text>
       <View style={[styles.card, styles.center]}>
-        <OrbitSketch orbits={night.orbits} />
+        <OrbitSketch orbits={night.orbits} size={SCREENSHOT_MODE ? 176 : 220} />
         <Text style={styles.muted}>Rings run from Mercury out to Neptune. Each dot sits where that planet is in its orbit.</Text>
       </View>
     </ScrollView>

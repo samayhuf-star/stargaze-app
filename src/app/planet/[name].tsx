@@ -40,6 +40,8 @@ export default function PlanetScreen() {
       <Text style={styles.title}>{card.id}</Text>
       <Text style={[styles.rating, { color: RATING_COLOR[card.rating] }]}>{card.rating}</Text>
       {focus === 'week' ? <WeekBlock week={week} isPro={isPro} onPro={() => openPaywall('planet_week')} /> : null}
+      {SCREENSHOT_MODE && focus === 'week' ? null : (
+      <>
       <Text style={styles.muted}>
         {card.alt >= 0 ? `${card.alt.toFixed(0)}° up, toward ${compass(card.az)}` : 'Below the horizon right now'} · in {card.constellation}
       </Text>
@@ -67,8 +69,9 @@ export default function PlanetScreen() {
         <Text style={styles.buttonText}>Find it</Text>
       </Pressable>
 
-      {focus === 'week' ? null : <WeekBlock week={week} isPro={isPro} onPro={() => openPaywall('planet_week')} />}
-
+      {focus === 'week' || SCREENSHOT_MODE ? null : <WeekBlock week={week} isPro={isPro} onPro={() => openPaywall('planet_week')} />}
+      </>
+      )}
     </ScrollView>
   );
 }

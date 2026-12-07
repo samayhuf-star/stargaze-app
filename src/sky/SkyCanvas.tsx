@@ -17,6 +17,8 @@ export type SkyOptions = {
   night: boolean;
   /** Draw an opaque sky colour (false when the camera feed is behind the canvas). */
   opaque: boolean;
+  /** Skip names that would sit under the status bar or the on-screen controls. */
+  labelInset?: { top: number; bottom: number; left: number; right: number };
 };
 
 type Props = {
@@ -69,6 +71,11 @@ function SkyCanvasImpl({ width, height, view, date, observer, options, selectedI
   const sunAlt = state.bodies[0].alt;
   const { night } = options;
   const proj = makeProjector(view, width, height);
+  const textVisible = (x: number, y: number, padRight = 0) => {
+    const inset = options.labelInset;
+    if (!inset) return true;
+    return x >= inset.left && y >= inset.top && x <= width - inset.right - padRight && y <= height - inset.bottom;
+  };
   const labelMag = 2.2 + Math.max(0, 60 - view.fov) / 10;
 
   const starColor = (bv: number) => (night ? NIGHT_RED.star : bvColor(bv));
@@ -89,7 +96,7 @@ function SkyCanvasImpl({ width, height, view, date, observer, options, selectedI
     if (name) {
       const obj: SkyObject = { kind: 'star', id: `star-${sp.idx}`, name, mag: s[2], alt: sp.alt, az: sp.az, v: sp.v, color: bvColor(s[3]) };
       hit.push({ obj, x: p.x, y: p.y });
-      if (options.showLabels && s[2] < labelMag) {
+      if (options.showLabels && s[2] < labelMag && textVisible(p.x, p.y, 72)) {
         labelNodes.push(
           <SvgText key={`l${sp.idx}`} x={p.x + r + 4} y={p.y + 3} fontSize={11} fill={night ? NIGHT_RED.label : NV.label}>
             {name}
@@ -118,7 +125,7 @@ function SkyCanvasImpl({ width, height, view, date, observer, options, selectedI
       }
       if (options.showLabels) {
         const p = proj.project(c.center);
-        if (p && p.x > 10 && p.x < width - 10 && p.y > 10 && p.y < height - 10) {
+        if (p && textVisible(p.x, p.y, 36) && p.x > 36 && p.x < width - 36 && p.y > 10 && p.y < height - 10) {
           constLabels.push(
             <SvgText key={c.id} x={p.x} y={p.y} fontSize={10} fill={night ? NIGHT_RED.line : NV.constLabel} textAnchor="middle">
               {c.name.toUpperCase()}
@@ -140,9 +147,11 @@ function SkyCanvasImpl({ width, height, view, date, observer, options, selectedI
       <G key={b.id}>
         {b.kind === 'sun' && <Circle cx={p.x} cy={p.y} r={r * 2.2} fill={color} opacity={0.18} />}
         <Circle cx={p.x} cy={p.y} r={r} fill={color} />
-        <SvgText x={p.x + r + 5} y={p.y + 4} fontSize={12} fontWeight="600" fill={night ? NIGHT_RED.label : '#ffffff'}>
-          {b.name}
-        </SvgText>
+        {textVisible(p.x, p.y, 72) ? (
+          <SvgText x={p.x + r + 5} y={p.y + 4} fontSize={12} fontWeight="600" fill={night ? NIGHT_RED.label : '#ffffff'}>
+            {b.name}
+          </SvgText>
+        ) : null}
       </G>,
     );
     hit.push({ obj: b, x: p.x, y: p.y });
@@ -200,7 +209,7 @@ function SkyCanvasImpl({ width, height, view, date, observer, options, selectedI
   const cardinalNodes = CARDINALS.map(([label, az]) => {
     const v: Vec3 = toVec(0, az);
     const p = proj.project(v);
-    if (!p || p.x < 8 || p.x > width - 8 || p.y < 8 || p.y > height - 8) return null;
+    if (!p || !textVisible(p.x, p.y, 16) || p.x < 8 || p.x > width - 8 || p.y < 8 || p.y > height - 8) return null;
     const major = label.length === 1;
     return (
       <SvgText key={label} x={p.x} y={p.y - 6} fontSize={major ? 15 : 11} fontWeight={major ? '700' : '400'} fill={night ? NIGHT_RED.accent : '#ffffff'} textAnchor="middle">
