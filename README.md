@@ -6,11 +6,15 @@ Original app, original code. Inspired by the category of sky-map apps, not a cop
 ## Run it
 ```bash
 npm install
-cp .env.example .env        # add your RevenueCat iOS public key
+cp .env.example .env
 npx expo prebuild --platform ios
 npx expo run:ios --device   # sensors + camera need a real iPhone
 ```
-Expo Go will not work for purchases (native RevenueCat module). Use a development build.
+Expo Go will not work for purchases (native StoreKit via `expo-iap`) or Firebase Analytics. Use a development build.
+
+For local IAP testing, attach `storekit/Stargaze.storekit` in Xcode (Scheme → Run → Options → StoreKit Configuration).
+
+Optional: add `GoogleService-Info.plist` to the project root to enable Firebase Analytics at build time.
 
 ## Free vs Pro
 | Feature | Free | Pro |
@@ -22,11 +26,10 @@ Expo Go will not work for purchases (native RevenueCat module). Use a developmen
 | Messier deep-sky objects | no | yes |
 | Tonight planner (rise/set times) | no | yes |
 
-## RevenueCat setup
-1. Create an entitlement with identifier `pro` (see `PRO_ENTITLEMENT` in `src/lib/purchases.tsx`).
-2. Create products and a current offering in the RevenueCat dashboard (entitlement `pro`). The in-app paywall lists that offering and purchases the package StoreKit returns, so product IDs stay the ones configured in App Store Connect. Customer Center is still `RevenueCatUI.presentCustomerCenter()`.
-3. Put the public iOS SDK key in `EXPO_PUBLIC_RC_IOS_KEY`.
-Without a key, purchases are disabled and a development-only "Pro" toggle appears in Settings.
+## App Store subscriptions (StoreKit 2)
+Product identifiers live in `src/lib/store-products.ts`. The paywall loads localized prices from StoreKit and grants Pro when `currentEntitlementIOS` reports an active purchase (subscriptions or lifetime).
+
+On non-iOS platforms, purchases are disabled and a development-only "Pro" toggle appears in Settings.
 
 ## Must be checked on a real iPhone (could not be tested without a device)
 - **Tilt direction.** Altitude is derived from the gravity vector. If the map moves the wrong way when you tilt up or down, switch on Settings > "Flip tilt direction", then change the default in `src/lib/orientation.ts`.

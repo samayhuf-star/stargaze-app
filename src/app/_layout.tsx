@@ -3,23 +3,24 @@ import { Redirect, Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { appGate, usePaywallSession } from '../lib/gate';
+import { appGate, usePostOnboardingPaywallPending } from '../lib/gate';
 import { useOnboarded } from '../lib/onboarding';
 import { initOneSignal, resolveOneSignalAppId } from '../lib/onesignal';
+import { initAnalytics, logAnalyticsEvent } from '../lib/analytics';
 import { ProProvider, usePro } from '../lib/purchases';
 
 function EntitlementGuard() {
   const pathname = usePathname();
   const { isPro, ready, unconfigured } = usePro();
   const { loaded, onboarded } = useOnboarded();
-  const { dismissed } = usePaywallSession();
+  const postOnboardingPending = usePostOnboardingPaywallPending();
   const gate = appGate({
     onboardedLoaded: loaded,
     purchasesReady: ready,
     onboarded,
     isPro,
     purchasesConfigured: !unconfigured,
-    paywallDismissed: dismissed,
+    postOnboardingPaywallPending: postOnboardingPending,
   });
   if (gate === 'onboarding' && pathname !== '/onboarding') return <Redirect href="/onboarding" />;
   if (gate === 'paywall' && pathname !== '/paywall') return <Redirect href="/paywall" />;
@@ -32,6 +33,8 @@ export default function RootLayout() {
     const extra = Constants.expoConfig?.extra;
     const fromExtra = extra && typeof extra.oneSignalAppId === 'string' ? extra.oneSignalAppId : null;
     void initOneSignal(resolveOneSignalAppId(process.env.EXPO_PUBLIC_ONESIGNAL_APP_ID, fromExtra));
+    void initAnalytics();
+    void logAnalyticsEvent('app_open');
   }, []);
 
   return (

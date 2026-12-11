@@ -1,6 +1,6 @@
 /**
  * Paywall copy and plan mapping.
- * Prices come from the current RevenueCat offering (StoreKit). The amounts
+ * Prices come from StoreKit (expo-iap). The amounts
  * below are US list prices used only when a configured package has no
  * price string yet, or while the App Store request is still in flight.
  * No product identifier is invented here: a plan can be purchased only when
@@ -157,7 +157,16 @@ function cyclePhrase(kind: PlanKind, title: string): string {
   return title;
 }
 
-function detailFor(kind: PlanKind, title: string, trialDays: number | null): string {
+export type BuildPlanOptions = {
+  /** App-side 7-day lifetime trial (StoreKit has no intro on non-consumables). */
+  lifetimeAppTrialEligible?: boolean;
+};
+
+function detailFor(kind: PlanKind, title: string, trialDays: number | null, priceLabel?: string): string {
+  if (kind === 'lifetime' && trialDays) {
+    const price = priceLabel ?? FALLBACK_PRICE.lifetime;
+    return `${trialDays} days free, then ${price} one-time`;
+  }
   if (kind === 'lifetime') return 'One-time purchase. No renewal.';
   if (kind === 'custom') {
     return trialDays ? `${trialDays} days free, then ${title}` : title;
@@ -176,8 +185,15 @@ function classify(pkg: RawPackage): { kind: PlanKind; title: string; periodDays:
   return { kind: 'custom', title: cleanTitle(pkg.product.title), periodDays: null };
 }
 
-function trialFor(kind: PlanKind, intro: RawIntro | null | undefined, eligibility: Eligibility | undefined, placeholder: boolean): number | null {
-  if (kind === 'lifetime') return null;
+function trialFor(
+  kind: PlanKind,
+  intro: RawIntro | null | undefined,
+  eligibility: Eligibility | undefined,
+  placeholder: boolean,
+  options?: BuildPlanOptions,
+): number | null {
+  if (kind === 'lifetime') return options?.lifetimeAppTrialEligible ? TRIAL_DAYS : null;
+  if (kind !== 'yearly') return null;
   if (placeholder) return TRIAL_DAYS;
   const days = freeTrialDays(intro);
   if (!days) return null;
@@ -185,22 +201,25 @@ function trialFor(kind: PlanKind, intro: RawIntro | null | undefined, eligibilit
   return days;
 }
 
-function standardPlans(): DisplayPlan[] {
-  return STANDARD_ORDER.map((kind) => ({
-    key: `fallback-${kind}`,
-    kind,
-    title: STANDARD_TITLE[kind],
-    price: FALLBACK_PRICE[kind],
-    amount: FALLBACK_AMOUNT[kind],
-    priceIsLive: false,
-    periodDays: PERIOD_DAYS[kind],
-    trialDays: kind === 'lifetime' ? null : TRIAL_DAYS,
-    detail: detailFor(kind, STANDARD_TITLE[kind], kind === 'lifetime' ? null : TRIAL_DAYS),
-    badge: null,
-    purchasable: false,
-    packageIdentifier: null,
-    productIdentifier: null,
-  }));
+function standardPlans(options?: BuildPlanOptions): DisplayPlan[] {
+  return STANDARD_ORDER.map((kind) => {
+    const trialDays = trialFor(kind, null, undefined, true, options);
+    return {
+      key: `fallback-${kind}`,
+      kind,
+      title: STANDARD_TITLE[kind],
+      price: FALLBACK_PRICE[kind],
+      amount: FALLBACK_AMOUNT[kind],
+      priceIsLive: false,
+      periodDays: PERIOD_DAYS[kind],
+      trialDays,
+      detail: detailFor(kind, STANDARD_TITLE[kind], trialDays, FALLBACK_PRICE[kind]),
+      badge: null,
+      purchasable: false,
+      packageIdentifier: null,
+      productIdentifier: null,
+    };
+  });
 }
 
 function withBadges(plans: DisplayPlan[]): DisplayPlan[] {
@@ -220,57 +239,73 @@ function withBadges(plans: DisplayPlan[]): DisplayPlan[] {
   return plans.map((plan) => (plan.key === bestKey ? { ...plan, badge: COPY.bestValue } : plan));
 }
 
-function rank(kind: PlanKind): number {
-  if (kind === 'yearly') return 0;
-  if (kind === 'monthly') return 1;
-  if (kind === 'weekly') return 2;
-  if (kind === 'lifetime') return 3;
-  return 4;
-}
-
 /**
  * Plans to render.
  * `loading` and `unavailable` show the standard list as non-purchasable placeholders.
  * `ready` shows only packages on the current offering, with live price strings.
  */
+function planFromPackage(
+  pkg: RawPackage,
+  eligibility: Readonly<Record<string, Eligibility>>,
+  options: BuildPlanOptions | undefined,
+  keySuffix = '',
+): DisplayPlan | null {
+  const classified = classify(pkg);
+  if (classified.kind === 'custom') return null;
+  const kind = classified.kind;
+  const live = (pkg.product.priceString ?? '').trim();
+  const price = live || FALLBACK_PRICE[kind];
+  const amount =
+    typeof pkg.product.price === 'number' && Number.isFinite(pkg.product.price) ? pkg.product.price : FALLBACK_AMOUNT[kind];
+  const trialDays = trialFor(kind, pkg.product.introPrice, eligibility[pkg.product.identifier], false, options);
+  return {
+    key: `live-${kind}${keySuffix}`,
+    kind,
+    title: STANDARD_TITLE[kind],
+    price,
+    amount,
+    priceIsLive: live.length > 0,
+    periodDays: PERIOD_DAYS[kind],
+    trialDays,
+    detail: detailFor(kind, STANDARD_TITLE[kind], trialDays, price),
+    badge: null,
+    purchasable: true,
+    packageIdentifier: pkg.identifier,
+    productIdentifier: pkg.product.identifier,
+  };
+}
+
+/**
+ * Plans to render — always the four standard tiers (weekly, monthly, yearly, lifetime).
+ */
 export function buildPlans(
   packages: readonly RawPackage[],
   status: OfferStatus,
   eligibility: Readonly<Record<string, Eligibility>> = {},
+  options?: BuildPlanOptions,
 ): DisplayPlan[] {
-  if (status !== 'ready' || packages.length === 0) return withBadges(standardPlans());
-  const seen = new Set<string>();
-  const plans = packages.map((pkg, index) => {
-    const classified = classify(pkg);
-    const live = (pkg.product.priceString ?? '').trim();
-    const standard = classified.kind === 'custom' ? null : classified.kind;
-    const price = live || (standard ? FALLBACK_PRICE[standard] : 'App Store price');
-    const amount = typeof pkg.product.price === 'number' && Number.isFinite(pkg.product.price) ? pkg.product.price : standard ? FALLBACK_AMOUNT[standard] : null;
-    const trialDays = trialFor(classified.kind, pkg.product.introPrice, eligibility[pkg.product.identifier], false);
-    let key = pkg.product.identifier || pkg.identifier || `plan-${index}`;
-    if (seen.has(key)) key = `${key}-${index}`;
-    seen.add(key);
-    return {
-      key,
-      kind: classified.kind,
-      title: classified.title,
-      price,
-      amount: amount != null && amount > 0 ? amount : null,
-      priceIsLive: live.length > 0,
-      periodDays: classified.periodDays,
-      trialDays,
-      detail: detailFor(classified.kind, classified.title, trialDays),
-      badge: null,
-      purchasable: true,
-      packageIdentifier: pkg.identifier,
-      productIdentifier: pkg.product.identifier,
-    } satisfies DisplayPlan;
+  if (status !== 'ready' || packages.length === 0) return withBadges(standardPlans(options));
+
+  const byKind = new Map<StandardKind, DisplayPlan>();
+  packages.forEach((pkg, index) => {
+    const plan = planFromPackage(pkg, eligibility, options, packages.length > 1 ? `-${index}` : '');
+    if (plan && !byKind.has(plan.kind as StandardKind)) {
+      byKind.set(plan.kind as StandardKind, plan);
+    }
   });
-  plans.sort((a, b) => rank(a.kind) - rank(b.kind) || a.title.localeCompare(b.title));
-  return withBadges(plans);
+
+  const merged = STANDARD_ORDER.map((kind) => {
+    const live = byKind.get(kind);
+    if (live) return live;
+    const fallback = standardPlans(options).find((plan) => plan.kind === kind);
+    return fallback ?? standardPlans(options)[0];
+  });
+
+  return withBadges(merged);
 }
 
-export function preferredPlan(plans: readonly DisplayPlan[]): DisplayPlan | null {
+export function preferredPlan(plans: readonly DisplayPlan[], preselect?: StandardKind | null): DisplayPlan | null {
+  if (preselect) return plans.find((plan) => plan.kind === preselect) ?? null;
   return plans.find((plan) => plan.kind === 'yearly') ?? plans.find((plan) => plan.trialDays) ?? plans[0] ?? null;
 }
 
@@ -292,6 +327,9 @@ function pricePer(plan: DisplayPlan): string {
 /** One line directly above the purchase button. Always includes the price once the store has answered. */
 export function reassurance(plan: DisplayPlan | null, status: OfferStatus): string {
   if (status !== 'ready' || !plan?.purchasable) return 'Cancel anytime. The App Store confirms the final price.';
+  if (plan.kind === 'lifetime' && plan.trialDays) {
+    return `${plan.trialDays} days free, then ${plan.price} one-time. Free access starts on this device — purchase to keep Pro after.`;
+  }
   if (plan.kind === 'lifetime') return `${plan.price} once. Yours to keep.`;
   const price = pricePer(plan);
   const offer = plan.trialDays ? `${plan.trialDays} days free, then ${price}. Cancel anytime.` : `${price}. Cancel anytime.`;
@@ -300,6 +338,9 @@ export function reassurance(plan: DisplayPlan | null, status: OfferStatus): stri
 }
 
 export function legalCopy(plan: DisplayPlan | null): string {
+  if (plan?.kind === 'lifetime' && plan.trialDays) {
+    return 'The 7-day lifetime trial grants full Pro access on this device only (stored in the iOS Keychain). It is not an App Store subscription and your Apple ID is not charged. After 7 days, purchase lifetime for $39.99 to keep Pro.';
+  }
   if (plan?.kind === 'lifetime') return 'Lifetime is a one-time purchase charged to your Apple ID. It does not renew.';
   const renewal =
     'Subscriptions renew automatically at the same price unless you cancel at least 24 hours before the current period ends. Manage or cancel anytime in your Apple ID settings.';

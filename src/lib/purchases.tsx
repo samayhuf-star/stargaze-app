@@ -1,21 +1,46 @@
-import Purchases, {
-  INTRO_ELIGIBILITY_STATUS,
-  LOG_LEVEL,
-  PURCHASES_ERROR_CODE,
-  type CustomerInfo,
-  type PurchasesPackage,
-} from 'react-native-purchases';
-import RevenueCatUI from 'react-native-purchases-ui';
+import {
+  currentEntitlementIOS,
+  endConnection,
+  fetchProducts,
+  finishTransaction,
+  initConnection,
+  isEligibleForIntroOfferIOS,
+  isUserCancelledError,
+  purchaseErrorListener,
+  purchaseUpdatedListener,
+  requestPurchase,
+  showManageSubscriptionsIOS,
+  type Product,
+  type ProductSubscription,
+  type ProductSubscriptionIOS,
+  type Purchase,
+} from 'expo-iap';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Modal, Platform } from 'react-native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { PaywallScreen } from '../components/Paywall';
-import type { Eligibility, OfferStatus, RawPackage } from './paywall';
+import { logAnalyticsEvent } from './analytics';
+import {
+  canStartLifetimeAppTrial,
+  isLifetimeAppTrialActive,
+  startLifetimeAppTrial,
+} from './lifetime-trial';
+import type { Eligibility, OfferStatus, RawIntro, RawPackage } from './paywall';
+import { buildPlans } from './paywall';
+import {
+  ALL_PREMIUM_SKUS,
+  IN_APP_SKUS,
+  PRO_ENTITLEMENT,
+  STORE_PRODUCT_IDS,
+  SUBSCRIPTION_SKUS,
+  type OpenPaywallContext,
+  type PaywallPlacement,
+  type PlanKindPref,
+} from './store-products';
 
-/** Entitlement identifier configured in the RevenueCat dashboard. */
-export const PRO_ENTITLEMENT = 'pro';
+export { PRO_ENTITLEMENT };
 
-const IOS_KEY = process.env.EXPO_PUBLIC_RC_IOS_KEY ?? '';
+const configured = Platform.OS === 'ios';
 
 type OfferController = {
   packages: RawPackage[];
@@ -30,66 +55,105 @@ type OfferController = {
 type ProContextValue = {
   isPro: boolean;
   ready: boolean;
-  /** True when no RevenueCat key is set: purchases are disabled and a dev toggle is shown. */
+  /** True when IAP is unavailable on this platform; development toggle is shown instead. */
   unconfigured: boolean;
-  openPaywall: (source?: string) => Promise<boolean>;
+  lifetimeAppTrialEligible: boolean;
+  openPaywall: (context?: string | OpenPaywallContext) => Promise<boolean>;
   restore: () => Promise<void>;
   manageSubscription: () => Promise<void>;
-  /** Development only: flips Pro on and off so gated UI can be tested before RevenueCat is set up. */
   devTogglePro: () => void;
   offer: OfferController;
 };
 
 const ProContext = createContext<ProContextValue | null>(null);
 
-const hasPro = (info: CustomerInfo) => info.entitlements.active[PRO_ENTITLEMENT] !== undefined;
+const PACKAGE_TYPE_BY_SKU: Record<string, string> = {
+  [STORE_PRODUCT_IDS.weekly]: 'WEEKLY',
+  [STORE_PRODUCT_IDS.monthly]: 'MONTHLY',
+  [STORE_PRODUCT_IDS.yearly]: 'ANNUAL',
+  [STORE_PRODUCT_IDS.lifetime]: 'LIFETIME',
+};
 
-function isCancelled(error: unknown): boolean {
-  const err = error as { userCancelled?: boolean | null; code?: string };
-  return !!err?.userCancelled || err?.code === PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR;
+function introFromSubscription(sub: ProductSubscriptionIOS): RawIntro | null {
+  const mode = sub.introductoryPricePaymentModeIOS;
+  if (mode === 'free-trial' || sub.introductoryPriceAsAmountIOS === '0' || sub.introductoryPriceIOS === '0') {
+    const units = Number.parseInt(sub.introductoryPriceNumberOfPeriodsIOS ?? '7', 10);
+    return {
+      price: 0,
+      periodNumberOfUnits: Number.isFinite(units) && units > 0 ? units : 7,
+      periodUnit: sub.introductoryPriceSubscriptionPeriodIOS ?? 'DAY',
+    };
+  }
+  if (sub.introductoryPriceIOS || sub.introductoryPriceAsAmountIOS) {
+    const amount = Number.parseFloat(sub.introductoryPriceAsAmountIOS ?? sub.introductoryPriceIOS ?? '0');
+    const units = Number.parseInt(sub.introductoryPriceNumberOfPeriodsIOS ?? '0', 10);
+    if (Number.isFinite(amount) && amount > 0) {
+      return {
+        price: amount,
+        periodNumberOfUnits: units > 0 ? units : undefined,
+        periodUnit: sub.introductoryPriceSubscriptionPeriodIOS ?? undefined,
+      };
+    }
+  }
+  const offer = sub.subscriptionOffers?.find((row) => row.type === 'introductory');
+  if (offer?.price !== undefined && offer.price <= 0) {
+    return { price: 0, periodNumberOfUnits: 7, periodUnit: 'DAY' };
+  }
+  return null;
 }
 
-function eligibilityFrom(status: INTRO_ELIGIBILITY_STATUS): Eligibility {
-  if (status === INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_ELIGIBLE) return 'eligible';
-  if (status === INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_INELIGIBLE) return 'ineligible';
-  if (status === INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_NO_INTRO_OFFER_EXISTS) return 'none';
-  return 'unknown';
-}
-
-/** Keeps the store product id that RevenueCat already attached to the package. */
-function toRaw(pkg: PurchasesPackage): RawPackage {
+function productToRaw(item: Product | ProductSubscription): RawPackage {
+  const isSub = item.type === 'subs';
+  const sub = isSub ? (item as ProductSubscription) : null;
+  const subIos = sub && sub.platform === 'ios' ? (sub as ProductSubscriptionIOS) : null;
+  const packageType = PACKAGE_TYPE_BY_SKU[item.id] ?? 'CUSTOM';
+  const intro = packageType === 'ANNUAL' && subIos ? introFromSubscription(subIos) : null;
   return {
-    identifier: pkg.identifier,
-    packageType: pkg.packageType,
+    identifier: packageType === 'CUSTOM' ? item.id : packageType,
+    packageType,
     product: {
-      identifier: pkg.product.identifier,
-      priceString: pkg.product.priceString,
-      price: pkg.product.price,
-      title: pkg.product.title,
-      introPrice: pkg.product.introPrice
-        ? {
-            price: pkg.product.introPrice.price,
-            periodNumberOfUnits: pkg.product.introPrice.periodNumberOfUnits,
-            periodUnit: pkg.product.introPrice.periodUnit,
-          }
-        : null,
+      identifier: item.id,
+      priceString: item.displayPrice,
+      price: typeof item.price === 'number' ? item.price : null,
+      title: item.title,
+      introPrice: intro,
     },
   };
 }
 
+async function hasPremiumEntitlement(): Promise<boolean> {
+  for (const sku of ALL_PREMIUM_SKUS) {
+    try {
+      const entitlement = await currentEntitlementIOS(sku);
+      if (entitlement) return true;
+    } catch {
+      /* entitlement not found for sku */
+    }
+  }
+  return false;
+}
+
 export function ProProvider({ children }: { children: ReactNode }) {
-  const unconfigured = Platform.OS !== 'ios' || IOS_KEY.length === 0;
+  const unconfigured = !configured;
   const [isPro, setIsPro] = useState(false);
   const [ready, setReady] = useState(unconfigured);
   const [paywallOpen, setPaywallOpen] = useState(false);
-  const [packages, setPackages] = useState<PurchasesPackage[]>([]);
+  const [paywallPlacement, setPaywallPlacement] = useState<PaywallPlacement>('settings');
+  const [storeProducts, setStoreProducts] = useState<RawPackage[]>([]);
   const [offerStatus, setOfferStatus] = useState<OfferStatus>('loading');
   const [eligibility, setEligibility] = useState<Record<string, Eligibility>>({});
-  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const paywallDone = useRef<((bought: boolean) => void) | null>(null);
+  const pendingProductId = useRef<string | null>(null);
+  const subscriptionGroupId = useRef<string | null>(null);
+  const storeProductsRef = useRef(storeProducts);
+  const eligibilityRef = useRef(eligibility);
 
-  /** Closes the paywall and settles the pending openPaywall() call. Safe to call twice. */
+  useEffect(() => {
+    storeProductsRef.current = storeProducts;
+    eligibilityRef.current = eligibility;
+  }, [storeProducts, eligibility]);
+
   const closePaywall = useCallback((bought: boolean) => {
     setPaywallOpen(false);
     setBusy(false);
@@ -97,156 +161,268 @@ export function ProProvider({ children }: { children: ReactNode }) {
     paywallDone.current = null;
   }, []);
 
+  const [lifetimeAppTrialEligible, setLifetimeAppTrialEligible] = useState(false);
+  const [paywallPreselectPlan, setPaywallPreselectPlan] = useState<PlanKindPref | null>(null);
+
+  const refreshAccessFlags = useCallback(async () => {
+    if (unconfigured) return false;
+    const storePro = await hasPremiumEntitlement();
+    const trialPro = await isLifetimeAppTrialActive();
+    const pro = storePro || trialPro;
+    setIsPro(pro);
+    setLifetimeAppTrialEligible(await canStartLifetimeAppTrial());
+    if (pro) closePaywall(true);
+    return pro;
+  }, [unconfigured, closePaywall]);
+
+  const applyEntitlement = refreshAccessFlags;
+
+  const loadOfferings = useCallback(async () => {
+    if (unconfigured) return;
+    setOfferStatus('loading');
+    try {
+      const [subscriptions, inApp] = await Promise.all([
+        fetchProducts({ skus: [...SUBSCRIPTION_SKUS], type: 'subs' }),
+        fetchProducts({ skus: [...IN_APP_SKUS], type: 'in-app' }),
+      ]);
+      const rows: RawPackage[] = [];
+      for (const item of subscriptions ?? []) {
+        rows.push(productToRaw(item));
+        if (item.platform === 'ios' && item.type === 'subs' && item.subscriptionGroupIdIOS) {
+          subscriptionGroupId.current = item.subscriptionGroupIdIOS;
+        }
+      }
+      for (const item of inApp ?? []) {
+        rows.push(productToRaw(item));
+      }
+
+      const targetOrder = [STORE_PRODUCT_IDS.yearly, STORE_PRODUCT_IDS.monthly, STORE_PRODUCT_IDS.lifetime, STORE_PRODUCT_IDS.weekly];
+      rows.sort((a, b) => {
+        const ai = targetOrder.indexOf(a.product.identifier as (typeof targetOrder)[number]);
+        const bi = targetOrder.indexOf(b.product.identifier as (typeof targetOrder)[number]);
+        return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+      });
+
+      setStoreProducts(rows);
+      if (rows.length === 0) {
+        setOfferStatus('unavailable');
+        return;
+      }
+
+      const nextEligibility: Record<string, Eligibility> = {};
+      const groupId = subscriptionGroupId.current;
+      let groupEligible: boolean | null = null;
+      if (groupId) {
+        try {
+          groupEligible = await isEligibleForIntroOfferIOS(groupId);
+        } catch (error) {
+          console.warn('Intro offer eligibility failed', error);
+        }
+      }
+      for (const row of rows) {
+        if (row.packageType !== 'ANNUAL' || row.product.introPrice == null) {
+          nextEligibility[row.product.identifier] = 'none';
+          continue;
+        }
+        if (groupEligible === true) nextEligibility[row.product.identifier] = 'eligible';
+        else if (groupEligible === false) nextEligibility[row.product.identifier] = 'ineligible';
+        else nextEligibility[row.product.identifier] = 'unknown';
+      }
+      setEligibility(nextEligibility);
+      setOfferStatus('ready');
+    } catch (error) {
+      console.warn('Store products failed', error);
+      setStoreProducts([]);
+      setOfferStatus('unavailable');
+    }
+  }, [unconfigured]);
+
   useEffect(() => {
     if (unconfigured) return;
     let active = true;
-    (async () => {
-      try {
-        if (__DEV__) await Purchases.setLogLevel(LOG_LEVEL.DEBUG);
-        Purchases.configure({ apiKey: IOS_KEY });
-        Purchases.addCustomerInfoUpdateListener((info) => {
-          if (!active) return;
-          const pro = hasPro(info);
-          setIsPro(pro);
-          // A purchase can land here before the paywall reports it, so never
-          // leave the paywall on screen once Pro is active.
-          if (pro) closePaywall(true);
-        });
-        Purchases.setAttributes({ app: 'stargaze', platform: Platform.OS });
-        const info = await Purchases.getCustomerInfo();
-        if (active) setIsPro(hasPro(info));
-      } catch (e) {
-        console.warn('RevenueCat setup failed', e);
-      } finally {
-        if (active) {
-          setReady(true);
-          // Configure finishing can race an already-open paywall. Start a fresh
-          // offerings fetch once the SDK is ready.
-          setOfferStatus('loading');
-          setAttempt((n) => n + 1);
-        }
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [unconfigured, closePaywall]);
 
-  useEffect(() => {
-    if (unconfigured || !ready) return;
-    let active = true;
-    (async () => {
+    const onPurchaseUpdated = async (purchase: Purchase) => {
       try {
-        const offerings = await Purchases.getOfferings();
-        const available = offerings.current?.availablePackages ?? [];
-        if (!active) return;
-        setPackages(available);
-        if (available.length === 0) {
-          setOfferStatus('unavailable');
-          return;
-        }
-        const ids = available.map((pkg) => pkg.product.identifier);
-        try {
-          const result = await Purchases.checkTrialOrIntroductoryPriceEligibility(ids);
-          if (!active) return;
-          const next: Record<string, Eligibility> = {};
-          for (const id of ids) {
-            const row = result[id];
-            if (row) next[id] = eligibilityFrom(row.status);
+        const productId = purchase.productId;
+        await finishTransaction({ purchase, isConsumable: false });
+        const pro = await applyEntitlement();
+        if (pro) {
+          void logAnalyticsEvent('purchase_success', { product_id: productId });
+          if (productId === STORE_PRODUCT_IDS.yearly) {
+            const trialEligible =
+              eligibilityRef.current[productId] === 'eligible' || eligibilityRef.current[productId] === 'unknown';
+            const row = storeProductsRef.current.find((item) => item.product.identifier === productId);
+            if (row?.product.introPrice && row.product.introPrice.price <= 0 && trialEligible) {
+              void logAnalyticsEvent('trial_start', { product_id: productId });
+            }
           }
-          setEligibility(next);
-        } catch (e) {
-          console.warn('Trial eligibility check failed', e);
+        } else {
+          void logAnalyticsEvent('purchase_fail', { product_id: productId, reason: 'no_entitlement' });
         }
-        if (active) setOfferStatus('ready');
-      } catch (e) {
-        console.warn('Offerings failed', e);
-        if (active) {
-          setPackages([]);
-          setOfferStatus('unavailable');
-        }
+      } catch (error) {
+        console.warn('Finish transaction failed', error);
+        void logAnalyticsEvent('purchase_fail', {
+          product_id: purchase.productId,
+          reason: 'finish_failed',
+        });
+      } finally {
+        setBusy(false);
+        pendingProductId.current = null;
+      }
+    };
+
+    const onPurchaseError = (error: unknown) => {
+      setBusy(false);
+      const productId = pendingProductId.current ?? 'unknown';
+      pendingProductId.current = null;
+      if (isUserCancelledError(error)) return;
+      void logAnalyticsEvent('purchase_fail', { product_id: productId, reason: 'store_error' });
+      Alert.alert('Purchase not completed', 'Nothing was charged. Please try again.');
+    };
+
+    const updatedSub = purchaseUpdatedListener(onPurchaseUpdated);
+    const errorSub = purchaseErrorListener(onPurchaseError);
+
+    (async () => {
+      try {
+        await initConnection();
+        if (!active) return;
+        await applyEntitlement();
+        await loadOfferings();
+      } catch (error) {
+        console.warn('StoreKit setup failed', error);
+        setOfferStatus('unavailable');
+      } finally {
+        if (active) setReady(true);
       }
     })();
+
     return () => {
       active = false;
+      updatedSub.remove();
+      errorSub.remove();
+      void endConnection();
     };
-  }, [unconfigured, ready, attempt]);
+  }, [unconfigured, applyEntitlement, loadOfferings]);
 
-  const openPaywall = useCallback(async (source = 'unknown') => {
-    if (unconfigured) {
-      Alert.alert('Purchases not set up', 'Add EXPO_PUBLIC_RC_IOS_KEY (see .env.example) and build a development client to test the paywall.');
-      return false;
-    }
-    // Lets RevenueCat segment conversions by where the paywall was opened from.
-    Purchases.setAttributes({ paywall_source: source });
-    // Our modal closes as soon as a purchase or restore reports Pro, instead of
-    // waiting on the native RevenueCat sheet.
-    paywallDone.current?.(false);
-    setOfferStatus('loading');
-    return new Promise<boolean>((resolve) => {
-      paywallDone.current = resolve;
-      setPaywallOpen(true);
-    });
-  }, [unconfigured]);
+  const openPaywall = useCallback(
+    async (context: string | OpenPaywallContext = 'settings') => {
+      if (unconfigured) {
+        Alert.alert('Purchases not available', 'In-app purchases are only supported on iOS development builds.');
+        return false;
+      }
+      const known: PaywallPlacement[] = ['post_onboarding', 'daily', 'usage', 'settings'];
+      const parsed: OpenPaywallContext =
+        typeof context === 'string'
+          ? {
+              placement: known.includes(context as PaywallPlacement) ? (context as PaywallPlacement) : 'usage',
+            }
+          : context;
+      setPaywallPlacement(parsed.placement);
+      setPaywallPreselectPlan(parsed.preselectPlan ?? null);
+      paywallDone.current?.(false);
+      setOfferStatus((status) => (storeProducts.length > 0 ? status : 'loading'));
+      return new Promise<boolean>((resolve) => {
+        paywallDone.current = resolve;
+        setPaywallOpen(true);
+        void logAnalyticsEvent('paywall_view', { placement: parsed.placement });
+      });
+    },
+    [unconfigured, storeProducts.length],
+  );
 
-  const purchasePlan = useCallback(async (productIdentifier: string) => {
-    const pkg = packages.find((item) => item.product.identifier === productIdentifier);
-    if (!pkg) {
-      Alert.alert('App Store unavailable', "Prices couldn't be loaded. Check your connection and try again.");
-      return;
-    }
-    setBusy(true);
-    try {
-      const { customerInfo } = await Purchases.purchasePackage(pkg);
-      setIsPro(hasPro(customerInfo));
-      closePaywall(true);
-    } catch (e) {
-      if (!isCancelled(e)) Alert.alert('Purchase not completed', 'Nothing was charged. Please try again.');
-    } finally {
-      setBusy(false);
-    }
-  }, [packages, closePaywall]);
+  const purchasePlan = useCallback(
+    async (productIdentifier: string) => {
+      const row = storeProducts.find((item) => item.product.identifier === productIdentifier);
+      if (!row) {
+        Alert.alert('App Store unavailable', "Prices couldn't be loaded. Check your connection and try again.");
+        return;
+      }
+      setBusy(true);
+      pendingProductId.current = productIdentifier;
+      void logAnalyticsEvent('purchase_attempt', { product_id: productIdentifier });
+
+      const plans = buildPlans(storeProducts, offerStatus, eligibility, { lifetimeAppTrialEligible });
+      const selected = plans.find((plan) => plan.productIdentifier === productIdentifier);
+      const startsAppLifetimeTrial =
+        productIdentifier === STORE_PRODUCT_IDS.lifetime &&
+        lifetimeAppTrialEligible &&
+        (selected?.trialDays ?? 0) > 0;
+
+      if (startsAppLifetimeTrial) {
+        try {
+          await startLifetimeAppTrial();
+          setLifetimeAppTrialEligible(false);
+          await refreshAccessFlags();
+          void logAnalyticsEvent('trial_start', { product_id: productIdentifier, trial_type: 'app_lifetime' });
+          closePaywall(true);
+        } catch (error) {
+          console.warn('Lifetime app trial failed', error);
+          void logAnalyticsEvent('purchase_fail', { product_id: productIdentifier, reason: 'app_trial_failed' });
+          Alert.alert('Trial not started', 'Please try again.');
+        } finally {
+          setBusy(false);
+          pendingProductId.current = null;
+        }
+        return;
+      }
+
+      try {
+        const isSub = row.packageType !== 'LIFETIME';
+        await requestPurchase({
+          type: isSub ? 'subs' : 'in-app',
+          request: { apple: { sku: productIdentifier } },
+        });
+      } catch (error) {
+        setBusy(false);
+        pendingProductId.current = null;
+        if (!isUserCancelledError(error)) {
+          void logAnalyticsEvent('purchase_fail', { product_id: productIdentifier, reason: 'request_failed' });
+          Alert.alert('Purchase not completed', 'Nothing was charged. Please try again.');
+        }
+      }
+    },
+    [storeProducts, offerStatus, eligibility, lifetimeAppTrialEligible, refreshAccessFlags, closePaywall],
+  );
 
   const restore = useCallback(async () => {
     if (unconfigured) return;
     try {
-      setIsPro(hasPro(await Purchases.restorePurchases()));
-    } catch (e) {
-      console.warn('Restore failed', e);
+      await applyEntitlement();
+    } catch (error) {
+      console.warn('Restore failed', error);
     }
-  }, [unconfigured]);
+  }, [unconfigured, applyEntitlement]);
 
   const restoreFromPaywall = useCallback(async () => {
     if (unconfigured || busy) return;
     setBusy(true);
     try {
-      const info = await Purchases.restorePurchases();
-      const pro = hasPro(info);
-      setIsPro(pro);
+      const pro = await applyEntitlement();
       if (pro) closePaywall(true);
       else Alert.alert('Nothing to restore', 'No Stargaze Pro purchase was found for this Apple ID.');
-    } catch (e) {
-      console.warn('Restore failed', e);
+    } catch (error) {
+      console.warn('Restore failed', error);
       Alert.alert('Restore failed', 'Please try again.');
     } finally {
       setBusy(false);
     }
-  }, [unconfigured, busy, closePaywall]);
+  }, [unconfigured, busy, closePaywall, applyEntitlement]);
 
   const manageSubscription = useCallback(async () => {
     if (unconfigured) return;
     try {
-      await RevenueCatUI.presentCustomerCenter();
-    } catch (e) {
-      console.warn('Customer Center failed', e);
+      await showManageSubscriptionsIOS();
+      await applyEntitlement();
+    } catch (error) {
+      console.warn('Manage subscriptions failed', error);
     }
-  }, [unconfigured]);
+  }, [unconfigured, applyEntitlement]);
 
-  const rawPackages = useMemo(() => packages.map(toRaw), [packages]);
   const offer = useMemo<OfferController>(
     () => ({
-      packages: rawPackages,
-      status: offerStatus === 'loading' && rawPackages.length > 0 ? 'ready' : offerStatus,
+      packages: storeProducts,
+      status: offerStatus === 'loading' && storeProducts.length > 0 ? 'ready' : offerStatus,
       eligibility,
       busy,
       purchase: (productIdentifier: string) => {
@@ -256,17 +432,27 @@ export function ProProvider({ children }: { children: ReactNode }) {
         void restoreFromPaywall();
       },
       retry: () => {
-        setOfferStatus('loading');
-        setAttempt((n) => n + 1);
+        void loadOfferings();
       },
     }),
-    [rawPackages, offerStatus, eligibility, busy, purchasePlan, restoreFromPaywall],
+    [storeProducts, offerStatus, eligibility, busy, purchasePlan, restoreFromPaywall, loadOfferings],
   );
 
   const value = useMemo<ProContextValue>(
-    () => ({ isPro, ready, unconfigured, openPaywall, restore, manageSubscription, devTogglePro: () => setIsPro((p) => !p), offer }),
-    [isPro, ready, unconfigured, openPaywall, restore, manageSubscription, offer],
+    () => ({
+      isPro,
+      ready,
+      unconfigured,
+      lifetimeAppTrialEligible,
+      openPaywall,
+      restore,
+      manageSubscription,
+      devTogglePro: () => setIsPro((p) => !p),
+      offer,
+    }),
+    [isPro, ready, unconfigured, lifetimeAppTrialEligible, openPaywall, restore, manageSubscription, offer],
   );
+
   return (
     <ProContext.Provider value={value}>
       {children}
@@ -288,6 +474,9 @@ export function ProProvider({ children }: { children: ReactNode }) {
               onRestore={offer.restore}
               onRetry={offer.retry}
               onDismiss={() => closePaywall(false)}
+              placement={paywallPlacement}
+              lifetimeAppTrialEligible={lifetimeAppTrialEligible}
+              initialPlanKind={paywallPreselectPlan}
             />
           ) : null}
         </SafeAreaProvider>
