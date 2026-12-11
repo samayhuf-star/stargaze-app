@@ -3,7 +3,7 @@
   "nonRenewingSubscriptions": [],
   "products": [
     {
-      "displayPrice": "29.99",
+      "displayPrice": "39.99",
       "familyShareable": false,
       "internalID": "F1A2B3C4-D5E6-7890-ABCD-EF1234567890",
       "localizations": [
@@ -38,15 +38,33 @@
         {
           "adHocOffers": [],
           "codeOffers": [],
+          "displayPrice": "2.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "E5F6A7B8-C9D0-1234-EF01-345678901205",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "Weekly Stargaze Pro",
+              "displayName": "Weekly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.samay.stargaze.weekly",
+          "recurringSubscriptionPeriod": "P1W",
+          "referenceName": "Weekly",
+          "subscriptionGroupID": "21482999",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
           "displayPrice": "5.99",
           "familyShareable": false,
           "groupNumber": 1,
           "internalID": "A1B2C3D4-E5F6-7890-ABCD-EF1234567891",
-          "introductoryOffer": {
-            "internalID": "B2C3D4E5-F6A7-8901-BCDE-F12345678902",
-            "paymentMode": "free",
-            "subscriptionPeriod": "P1W"
-          },
+          "introductoryOffer": null,
           "localizations": [
             {
               "description": "Monthly Stargaze Pro",
@@ -83,28 +101,6 @@
           "productID": "com.samay.stargaze.yearly",
           "recurringSubscriptionPeriod": "P1Y",
           "referenceName": "Yearly",
-          "subscriptionGroupID": "21482999",
-          "type": "RecurringSubscription",
-          "winbackOffers": []
-        },
-        {
-          "adHocOffers": [],
-          "codeOffers": [],
-          "displayPrice": "2.99",
-          "familyShareable": false,
-          "groupNumber": 1,
-          "internalID": "E5F6A7B8-C9D0-1234-EF01-345678901205",
-          "introductoryOffer": null,
-          "localizations": [
-            {
-              "description": "Weekly Stargaze Pro",
-              "displayName": "Weekly",
-              "locale": "en_US"
-            }
-          ],
-          "productID": "com.samay.stargaze.weekly",
-          "recurringSubscriptionPeriod": "P1W",
-          "referenceName": "Weekly",
           "subscriptionGroupID": "21482999",
           "type": "RecurringSubscription",
           "winbackOffers": []

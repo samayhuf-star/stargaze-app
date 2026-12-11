@@ -53,14 +53,14 @@ export const FALLBACK_PRICE: Record<StandardKind, string> = {
   weekly: '$2.99',
   monthly: '$5.99',
   yearly: '$29.99',
-  lifetime: '$29.99',
+  lifetime: '$39.99',
 };
 
 const FALLBACK_AMOUNT: Record<StandardKind, number> = {
   weekly: 2.99,
   monthly: 5.99,
   yearly: 29.99,
-  lifetime: 29.99,
+  lifetime: 39.99,
 };
 
 const PERIOD_DAYS: Record<StandardKind, number | null> = {
@@ -177,7 +177,7 @@ function classify(pkg: RawPackage): { kind: PlanKind; title: string; periodDays:
 }
 
 function trialFor(kind: PlanKind, intro: RawIntro | null | undefined, eligibility: Eligibility | undefined, placeholder: boolean): number | null {
-  if (kind === 'lifetime') return null;
+  if (kind !== 'yearly') return null;
   if (placeholder) return TRIAL_DAYS;
   const days = freeTrialDays(intro);
   if (!days) return null;
@@ -194,8 +194,8 @@ function standardPlans(): DisplayPlan[] {
     amount: FALLBACK_AMOUNT[kind],
     priceIsLive: false,
     periodDays: PERIOD_DAYS[kind],
-    trialDays: kind === 'lifetime' ? null : TRIAL_DAYS,
-    detail: detailFor(kind, STANDARD_TITLE[kind], kind === 'lifetime' ? null : TRIAL_DAYS),
+    trialDays: kind === 'yearly' ? TRIAL_DAYS : null,
+    detail: detailFor(kind, STANDARD_TITLE[kind], kind === 'yearly' ? TRIAL_DAYS : null),
     badge: null,
     purchasable: false,
     packageIdentifier: null,
@@ -233,41 +233,62 @@ function rank(kind: PlanKind): number {
  * `loading` and `unavailable` show the standard list as non-purchasable placeholders.
  * `ready` shows only packages on the current offering, with live price strings.
  */
+function planFromPackage(
+  pkg: RawPackage,
+  eligibility: Readonly<Record<string, Eligibility>>,
+  keySuffix = '',
+): DisplayPlan | null {
+  const classified = classify(pkg);
+  if (classified.kind === 'custom') return null;
+  const kind = classified.kind;
+  const live = (pkg.product.priceString ?? '').trim();
+  const price = live || FALLBACK_PRICE[kind];
+  const amount =
+    typeof pkg.product.price === 'number' && Number.isFinite(pkg.product.price) ? pkg.product.price : FALLBACK_AMOUNT[kind];
+  const trialDays = trialFor(kind, pkg.product.introPrice, eligibility[pkg.product.identifier], false);
+  return {
+    key: `live-${kind}${keySuffix}`,
+    kind,
+    title: STANDARD_TITLE[kind],
+    price,
+    amount,
+    priceIsLive: live.length > 0,
+    periodDays: PERIOD_DAYS[kind],
+    trialDays,
+    detail: detailFor(kind, STANDARD_TITLE[kind], trialDays),
+    badge: null,
+    purchasable: true,
+    packageIdentifier: pkg.identifier,
+    productIdentifier: pkg.product.identifier,
+  };
+}
+
+/**
+ * Plans to render — always the four standard tiers (weekly, monthly, yearly, lifetime).
+ */
 export function buildPlans(
   packages: readonly RawPackage[],
   status: OfferStatus,
   eligibility: Readonly<Record<string, Eligibility>> = {},
 ): DisplayPlan[] {
   if (status !== 'ready' || packages.length === 0) return withBadges(standardPlans());
-  const seen = new Set<string>();
-  const plans = packages.map((pkg, index) => {
-    const classified = classify(pkg);
-    const live = (pkg.product.priceString ?? '').trim();
-    const standard = classified.kind === 'custom' ? null : classified.kind;
-    const price = live || (standard ? FALLBACK_PRICE[standard] : 'App Store price');
-    const amount = typeof pkg.product.price === 'number' && Number.isFinite(pkg.product.price) ? pkg.product.price : standard ? FALLBACK_AMOUNT[standard] : null;
-    const trialDays = trialFor(classified.kind, pkg.product.introPrice, eligibility[pkg.product.identifier], false);
-    let key = pkg.product.identifier || pkg.identifier || `plan-${index}`;
-    if (seen.has(key)) key = `${key}-${index}`;
-    seen.add(key);
-    return {
-      key,
-      kind: classified.kind,
-      title: classified.title,
-      price,
-      amount: amount != null && amount > 0 ? amount : null,
-      priceIsLive: live.length > 0,
-      periodDays: classified.periodDays,
-      trialDays,
-      detail: detailFor(classified.kind, classified.title, trialDays),
-      badge: null,
-      purchasable: true,
-      packageIdentifier: pkg.identifier,
-      productIdentifier: pkg.product.identifier,
-    } satisfies DisplayPlan;
+
+  const byKind = new Map<StandardKind, DisplayPlan>();
+  packages.forEach((pkg, index) => {
+    const plan = planFromPackage(pkg, eligibility, packages.length > 1 ? `-${index}` : '');
+    if (plan && !byKind.has(plan.kind as StandardKind)) {
+      byKind.set(plan.kind as StandardKind, plan);
+    }
   });
-  plans.sort((a, b) => rank(a.kind) - rank(b.kind) || a.title.localeCompare(b.title));
-  return withBadges(plans);
+
+  const merged = STANDARD_ORDER.map((kind) => {
+    const live = byKind.get(kind);
+    if (live) return live;
+    const fallback = standardPlans().find((plan) => plan.kind === kind);
+    return fallback ?? standardPlans()[0];
+  });
+
+  return withBadges(merged);
 }
 
 export function preferredPlan(plans: readonly DisplayPlan[]): DisplayPlan | null {

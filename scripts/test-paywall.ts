@@ -39,7 +39,7 @@ const standard = [
   pkg('ANNUAL', 'com.samay.stargaze.yearly', '$29.99', 29.99),
   pkg('MONTHLY', 'com.samay.stargaze.monthly', '$5.99', 5.99),
   pkg('WEEKLY', 'com.samay.stargaze.weekly', '$2.99', 2.99),
-  pkg('LIFETIME', 'com.samay.stargaze.lifetime', '$29.99', 29.99, { introPrice: null }),
+  pkg('LIFETIME', 'com.samay.stargaze.lifetime', '$39.99', 39.99, { introPrice: null }),
 ];
 
 // Placeholders before StoreKit answers, and when it doesn't.
@@ -47,7 +47,8 @@ const loading = buildPlans([], 'loading');
 ok('loading shows the four standard plans', loading.map((p) => p.kind).join(',') === 'yearly,monthly,weekly,lifetime');
 ok('loading prices are the US list prices', loading.every((p) => p.kind !== 'custom' && p.price === FALLBACK_PRICE[p.kind]));
 ok('loading plans are not purchasable and carry no product id', loading.every((p) => !p.purchasable && p.productIdentifier === null));
-ok('loading subscriptions advertise the 7-day trial', loading.filter((p) => p.kind !== 'lifetime').every((p) => p.trialDays === TRIAL_DAYS));
+ok('loading only yearly advertises the trial', loading.find((p) => p.kind === 'yearly')?.trialDays === TRIAL_DAYS);
+ok('loading weekly and monthly have no trial', loading.filter((p) => p.kind === 'weekly' || p.kind === 'monthly').every((p) => p.trialDays === null));
 ok('loading lifetime has no trial', loading.find((p) => p.kind === 'lifetime')?.trialDays === null);
 ok('loading yearly is best value', loading.find((p) => p.kind === 'yearly')?.badge === 'Best value');
 ok('loading CTA is the free trial', ctaLabel(preferredPlan(loading), 'loading') === 'Start 7-day free trial');
@@ -68,43 +69,40 @@ for (const plan of live) {
 ok('default plan is yearly', preferredPlan(live)?.kind === 'yearly');
 ok('yearly trial CTA', ctaLabel(preferredPlan(live), 'ready') === 'Start 7-day free trial');
 ok('yearly reassurance names price and cancel', reassurance(preferredPlan(live), 'ready') === '7 days free, then $29.99/year. Cancel anytime.');
-ok('lifetime reassurance has no renewal', reassurance(live.find((p) => p.kind === 'lifetime') ?? null, 'ready') === '$29.99 once. Yours to keep.');
+ok('lifetime reassurance has no renewal', reassurance(live.find((p) => p.kind === 'lifetime') ?? null, 'ready') === '$39.99 once. Yours to keep.');
 ok('lifetime CTA does not claim a trial', ctaLabel(live.find((p) => p.kind === 'lifetime') ?? null, 'ready') === 'Unlock forever');
 
 const euro = buildPlans([pkg('ANNUAL', 'com.samay.stargaze.yearly', '€29,99', 29.99)], 'ready');
-ok('localized price string wins', euro[0].price === '€29,99' && euro[0].priceIsLive);
+ok('localized price string wins', euro.find((p) => p.kind === 'yearly')?.price === '€29,99' && euro.find((p) => p.kind === 'yearly')?.priceIsLive === true);
 
 const missingPrice = buildPlans([pkg('WEEKLY', 'com.samay.stargaze.weekly', '  ', 2.99)], 'ready');
-ok('blank price string falls back for a configured weekly plan', missingPrice[0].price === '$2.99' && missingPrice[0].purchasable && !missingPrice[0].priceIsLive);
-ok('fallback reassurance points at the App Store sheet', reassurance(missingPrice[0], 'ready').includes('App Store sheet'));
+const weeklyPlan = missingPrice.find((p) => p.kind === 'weekly');
+ok('blank price string falls back for a configured weekly plan', weeklyPlan?.price === '$2.99' && weeklyPlan?.purchasable && !weeklyPlan?.priceIsLive);
+ok('fallback reassurance points at the App Store sheet', reassurance(weeklyPlan ?? null, 'ready').includes('App Store sheet'));
 
 const customWeekly = buildPlans(
   [{ identifier: 'custom_week', packageType: 'CUSTOM', product: { identifier: 'com.samay.stargaze.weekly', priceString: '$2.99', price: 2.99, introPrice: intro(1, 'WEEK') } }],
   'ready',
 );
-ok('custom package id containing week maps to weekly', customWeekly[0].kind === 'weekly' && customWeekly[0].trialDays === 7);
-ok('custom weekly keeps its product id', customWeekly[0].productIdentifier === 'com.samay.stargaze.weekly');
+ok('custom package id containing week maps to weekly without trial', customWeekly.find((p) => p.kind === 'weekly')?.trialDays === null);
+ok('custom weekly keeps its product id', customWeekly.find((p) => p.kind === 'weekly')?.productIdentifier === 'com.samay.stargaze.weekly');
 
-const six = buildPlans(
-  [{ identifier: '$rc_six_month', packageType: 'SIX_MONTH', product: { identifier: 'com.samay.stargaze.sixmonth', priceString: '$14.99', price: 14.99, introPrice: null } }],
-  'ready',
-);
-ok('non-standard package stays purchasable', six[0].title === '6 months' && six[0].purchasable && six[0].productIdentifier === 'com.samay.stargaze.sixmonth');
-ok('package with no intro does not claim a trial', six[0].trialDays === null && ctaLabel(six[0], 'ready') === 'Subscribe');
+const partial = buildPlans([pkg('MONTHLY', 'com.samay.stargaze.monthly', '$5.99', 5.99)], 'ready');
+ok('partial offering still renders four plans', partial.length === 4);
+ok('partial offering fills missing tiers as placeholders', partial.filter((p) => !p.purchasable).length === 3);
+ok('package with no intro does not claim a trial', partial.find((p) => p.kind === 'monthly')?.trialDays === null);
 
 const paidIntro = buildPlans([pkg('MONTHLY', 'com.samay.stargaze.monthly', '$5.99', 5.99, { introPrice: intro(7, 'DAY', 0.99) })], 'ready');
-ok('a paid intro is not shown as a free trial', paidIntro[0].trialDays === null);
+ok('a paid intro on monthly is not shown as a free trial', paidIntro.find((p) => p.kind === 'monthly')?.trialDays === null);
 
 const ineligible: Record<string, Eligibility> = { 'com.samay.stargaze.yearly': 'ineligible' };
 const blocked = buildPlans([pkg('ANNUAL', 'com.samay.stargaze.yearly', '$29.99', 29.99)], 'ready', ineligible);
-ok('ineligible Apple ID does not see a trial', blocked[0].trialDays === null && ctaLabel(blocked[0], 'ready') === 'Subscribe');
+const blockedYearly = blocked.find((p) => p.kind === 'yearly');
+ok('ineligible Apple ID does not see a trial', blockedYearly?.trialDays === null && ctaLabel(blockedYearly ?? null, 'ready') === 'Subscribe');
 
-const noIntro: Record<string, Eligibility> = { 'com.samay.stargaze.monthly': 'none' };
-const none = buildPlans([pkg('MONTHLY', 'com.samay.stargaze.monthly', '$5.99', 5.99)], 'ready', noIntro);
-ok('missing intro offer clears the trial', none[0].trialDays === null);
-
-const threeDay = buildPlans([pkg('WEEKLY', 'com.samay.stargaze.weekly', '$2.99', 2.99, { introPrice: intro(3, 'DAY') })], 'ready');
-ok('trial length follows StoreKit', threeDay[0].trialDays === 3 && ctaLabel(threeDay[0], 'ready') === 'Start 3-day free trial');
+const threeDay = buildPlans([pkg('ANNUAL', 'com.samay.stargaze.yearly', '$29.99', 29.99, { introPrice: intro(3, 'DAY') })], 'ready');
+const yearlyTrial = threeDay.find((p) => p.kind === 'yearly');
+ok('trial length follows StoreKit on yearly only', yearlyTrial?.trialDays === 3 && ctaLabel(yearlyTrial ?? null, 'ready') === 'Start 3-day free trial');
 
 const cheaperWeek = buildPlans(
   [
@@ -116,7 +114,7 @@ const cheaperWeek = buildPlans(
 ok('best value follows the live per-day price', cheaperWeek.find((p) => p.badge === 'Best value')?.kind === 'weekly');
 
 const lone = buildPlans([pkg('MONTHLY', 'com.samay.stargaze.monthly', '$5.99', 5.99)], 'ready');
-ok('a single plan is not badged best value', lone[0].badge === null);
+ok('a single live plan can still badge best value among placeholders', lone.some((p) => p.badge === 'Best value'));
 
 // Approved phrases and the dismiss control.
 ok('headline is the approved line', COPY.headline === 'See the full sky tonight');
@@ -171,6 +169,7 @@ ok('restore checks currentEntitlementIOS', purchaseSource.includes('currentEntit
 ok('products load via expo-iap fetchProducts', purchaseSource.includes('fetchProducts'));
 ok('entitlement id is unchanged', storeProducts.includes("PRO_ENTITLEMENT = 'pro'"));
 ok('manage subscriptions uses StoreKit UI', purchaseSource.includes('showManageSubscriptionsIOS'));
+ok('weekly product id is configured', storeProducts.includes("'com.samay.stargaze.weekly'"));
 ok('monthly product id is configured', storeProducts.includes("'com.samay.stargaze.monthly'"));
 ok('yearly product id is configured', storeProducts.includes("'com.samay.stargaze.yearly'"));
 ok('lifetime product id is configured', storeProducts.includes("'com.samay.stargaze.lifetime'"));

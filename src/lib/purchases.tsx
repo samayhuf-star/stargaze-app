@@ -27,6 +27,7 @@ import {
   PRO_ENTITLEMENT,
   STORE_PRODUCT_IDS,
   SUBSCRIPTION_SKUS,
+  type OpenPaywallContext,
   type PaywallPlacement,
 } from './store-products';
 
@@ -49,7 +50,7 @@ type ProContextValue = {
   ready: boolean;
   /** True when IAP is unavailable on this platform; development toggle is shown instead. */
   unconfigured: boolean;
-  openPaywall: (source?: string) => Promise<boolean>;
+  openPaywall: (context?: string | OpenPaywallContext) => Promise<boolean>;
   restore: () => Promise<void>;
   manageSubscription: () => Promise<void>;
   devTogglePro: () => void;
@@ -97,10 +98,11 @@ function productToRaw(item: Product | ProductSubscription): RawPackage {
   const isSub = item.type === 'subs';
   const sub = isSub ? (item as ProductSubscription) : null;
   const subIos = sub && sub.platform === 'ios' ? (sub as ProductSubscriptionIOS) : null;
-  const intro = subIos ? introFromSubscription(subIos) : null;
+  const packageType = PACKAGE_TYPE_BY_SKU[item.id] ?? 'CUSTOM';
+  const intro = packageType === 'ANNUAL' && subIos ? introFromSubscription(subIos) : null;
   return {
-    identifier: PACKAGE_TYPE_BY_SKU[item.id] ?? item.id,
-    packageType: PACKAGE_TYPE_BY_SKU[item.id] ?? 'CUSTOM',
+    identifier: packageType === 'CUSTOM' ? item.id : packageType,
+    packageType,
     product: {
       identifier: item.id,
       priceString: item.displayPrice,
@@ -202,16 +204,13 @@ export function ProProvider({ children }: { children: ReactNode }) {
         }
       }
       for (const row of rows) {
-        const hasIntro = row.product.introPrice != null;
-        if (!hasIntro || row.packageType === 'LIFETIME') {
+        if (row.packageType !== 'ANNUAL' || row.product.introPrice == null) {
           nextEligibility[row.product.identifier] = 'none';
-        } else if (groupEligible === true) {
-          nextEligibility[row.product.identifier] = 'eligible';
-        } else if (groupEligible === false) {
-          nextEligibility[row.product.identifier] = 'ineligible';
-        } else {
-          nextEligibility[row.product.identifier] = 'unknown';
+          continue;
         }
+        if (groupEligible === true) nextEligibility[row.product.identifier] = 'eligible';
+        else if (groupEligible === false) nextEligibility[row.product.identifier] = 'ineligible';
+        else nextEligibility[row.product.identifier] = 'unknown';
       }
       setEligibility(nextEligibility);
       setOfferStatus('ready');
@@ -233,10 +232,13 @@ export function ProProvider({ children }: { children: ReactNode }) {
         const pro = await applyEntitlement();
         if (pro) {
           void logAnalyticsEvent('purchase_success', { product_id: productId });
-          const row = storeProductsRef.current.find((item) => item.product.identifier === productId);
-          const trialEligible = eligibilityRef.current[productId] === 'eligible' || eligibilityRef.current[productId] === 'unknown';
-          if (row?.product.introPrice && row.product.introPrice.price <= 0 && trialEligible) {
-            void logAnalyticsEvent('trial_start', { product_id: productId });
+          if (productId === STORE_PRODUCT_IDS.yearly) {
+            const trialEligible =
+              eligibilityRef.current[productId] === 'eligible' || eligibilityRef.current[productId] === 'unknown';
+            const row = storeProductsRef.current.find((item) => item.product.identifier === productId);
+            if (row?.product.introPrice && row.product.introPrice.price <= 0 && trialEligible) {
+              void logAnalyticsEvent('trial_start', { product_id: productId });
+            }
           }
         } else {
           void logAnalyticsEvent('purchase_fail', { product_id: productId, reason: 'no_entitlement' });
@@ -288,19 +290,32 @@ export function ProProvider({ children }: { children: ReactNode }) {
   }, [unconfigured, applyEntitlement, loadOfferings]);
 
   const openPaywall = useCallback(
-    async (source = 'in_app') => {
+    async (context: string | OpenPaywallContext = 'in_app') => {
       if (unconfigured) {
         Alert.alert('Purchases not available', 'In-app purchases are only supported on iOS development builds.');
         return false;
       }
-      const placement: PaywallPlacement = source === 'onboarding' ? 'post_onboarding' : 'in_app';
-      setPaywallPlacement(placement);
+      const known: PaywallPlacement[] = ['first_launch', 'post_onboarding', 'onboarding_interstitial', 'in_app'];
+      const parsed: OpenPaywallContext =
+        typeof context === 'string'
+          ? {
+              placement: known.includes(context as PaywallPlacement)
+                ? (context as PaywallPlacement)
+                : context === 'onboarding'
+                  ? 'post_onboarding'
+                  : 'in_app',
+            }
+          : context;
+      setPaywallPlacement(parsed.placement);
       paywallDone.current?.(false);
       setOfferStatus((status) => (storeProducts.length > 0 ? status : 'loading'));
       return new Promise<boolean>((resolve) => {
         paywallDone.current = resolve;
         setPaywallOpen(true);
-        void logAnalyticsEvent('paywall_view', { placement });
+        void logAnalyticsEvent('paywall_view', {
+          placement: parsed.placement,
+          screen_index: parsed.screenIndex,
+        });
       });
     },
     [unconfigured, storeProducts.length],

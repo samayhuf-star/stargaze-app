@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { readJson, writeJson } from './storage';
 
-/** New key so testers who finished onboarded-v1 on build 10 see this flow once. Favourites and purchases are stored separately. */
-export const ONBOARDING_STORAGE_KEY = 'onboarded-v2';
+/** Bump when onboarding length or flow changes. */
+export const ONBOARDING_STORAGE_KEY = 'onboarded-v3';
 
 type Listener = (value: boolean) => void;
 
@@ -47,21 +47,72 @@ export function useOnboarded(): { loaded: boolean; onboarded: boolean; complete:
   return { loaded, onboarded, complete };
 }
 
+export type OnboardingArt = 'sky' | 'find' | 'align' | 'plan' | 'night';
+
 export const ONBOARDING_SLIDES = [
   {
-    id: 'sky',
+    id: 'welcome',
     title: 'Point your phone at the sky',
-    body: 'Instant live star, planet and constellation identification, in real time.',
+    body: 'See live stars, constellations, planets, the Sun and Moon matched to where you aim.',
+    kicker: 'Live sky',
+    art: 'sky' as OnboardingArt,
   },
   {
-    id: 'guide',
-    title: 'Interactive Sky Guide & Search',
-    body: "Find planets, constellations and deep-sky objects with guided direction arrows and tonight's best viewing highlights.",
+    id: 'find',
+    title: 'Find anything overhead',
+    body: 'Search the catalogue and follow on-screen guides to planets, bright stars, and deep-sky objects.',
+    kicker: 'Guide & search',
+    art: 'find' as OnboardingArt,
+  },
+  {
+    id: 'align',
+    title: 'Lock the map to the real sky',
+    body: 'Sky Align learns your heading and tilt so labels sit on the objects you are actually looking at.',
+    kicker: 'Sky Align',
+    art: 'align' as OnboardingArt,
+  },
+  {
+    id: 'tonight',
+    title: 'Plan what to see tonight',
+    body: 'Rise and set times, ISS passes, and alignment nights for your location — with Pro.',
+    kicker: 'Tonight',
+    art: 'plan' as OnboardingArt,
   },
   {
     id: 'night',
-    title: 'Night-Vision Friendly Viewing',
-    body: 'A dark-adapted sky mode for outdoor viewing, so the screen does not wash out your night vision.',
+    title: 'Night-vision friendly mode',
+    body: 'A dim red HUD keeps your eyes dark-adapted while you read names and guides outdoors.',
+    kicker: 'Outdoors',
+    art: 'night' as OnboardingArt,
+  },
+  {
+    id: 'camera',
+    title: 'Optional camera backdrop',
+    body: 'Blend the live star map with your camera view so the sky behind your phone stays visible.',
+    kicker: 'Camera',
+    art: 'sky' as OnboardingArt,
+  },
+  {
+    id: 'depth',
+    title: 'Deeper maps with Pro',
+    body: 'Fainter stars, Messier objects, extended time travel, and richer object cards.',
+    kicker: 'Stargaze Pro',
+    art: 'find' as OnboardingArt,
+  },
+  {
+    id: 'iss',
+    title: 'Track the ISS and events',
+    body: 'Pro adds satellite passes, shower peaks, and planet detail screens worth opening in the field.',
+    kicker: 'Events',
+    art: 'plan' as OnboardingArt,
+  },
+  {
+    id: 'permissions',
+    title: 'Permissions for the field',
+    body: 'Location, motion, and camera are used only on your device to orient the map. You can change them anytime in Settings.',
+    kicker: 'Ready',
+    art: 'night' as OnboardingArt,
+    permissions: true,
   },
 ] as const;
 
