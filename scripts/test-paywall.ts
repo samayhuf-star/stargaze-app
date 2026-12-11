@@ -49,7 +49,10 @@ ok('loading prices are the US list prices', loading.every((p) => p.kind !== 'cus
 ok('loading plans are not purchasable and carry no product id', loading.every((p) => !p.purchasable && p.productIdentifier === null));
 ok('loading only yearly advertises the trial', loading.find((p) => p.kind === 'yearly')?.trialDays === TRIAL_DAYS);
 ok('loading weekly and monthly have no trial', loading.filter((p) => p.kind === 'weekly' || p.kind === 'monthly').every((p) => p.trialDays === null));
-ok('loading lifetime has no trial', loading.find((p) => p.kind === 'lifetime')?.trialDays === null);
+ok('loading lifetime has no trial by default', loading.find((p) => p.kind === 'lifetime')?.trialDays === null);
+const loadingLifetimeTrial = buildPlans([], 'loading', {}, { lifetimeAppTrialEligible: true });
+ok('loading lifetime shows app-side trial when eligible', loadingLifetimeTrial.find((p) => p.kind === 'lifetime')?.trialDays === TRIAL_DAYS);
+ok('lifetime trial detail copy', loadingLifetimeTrial.find((p) => p.kind === 'lifetime')?.detail === '7 days free, then $39.99 one-time');
 ok('loading yearly is best value', loading.find((p) => p.kind === 'yearly')?.badge === 'Best value');
 ok('loading CTA is the free trial', ctaLabel(preferredPlan(loading), 'loading') === 'Start 7-day free trial');
 
@@ -173,6 +176,7 @@ ok('weekly product id is configured', storeProducts.includes("'com.samay.stargaz
 ok('monthly product id is configured', storeProducts.includes("'com.samay.stargaze.monthly'"));
 ok('yearly product id is configured', storeProducts.includes("'com.samay.stargaze.yearly'"));
 ok('lifetime product id is configured', storeProducts.includes("'com.samay.stargaze.lifetime'"));
+ok('lifetime app trial uses secure storage', purchaseSource.includes('lifetime-trial') && purchaseSource.includes('startLifetimeAppTrial'));
 
 ok('marketing version is 1.2.0', app.expo.version === '1.2.0');
 ok('eas project id unchanged', app.expo.extra.eas.projectId === '0c2d74e9-045e-4171-813e-9912426a9c2c');

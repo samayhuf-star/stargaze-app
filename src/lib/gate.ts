@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isPostOnboardingPaywallPending, readPostOnboardingPaywallPending } from './paywall-schedule';
 
 export type AppGate = 'loading' | 'onboarding' | 'paywall' | 'sky';
 
@@ -7,43 +8,36 @@ export type GateInput = {
   purchasesReady: boolean;
   onboarded: boolean;
   isPro: boolean;
-  /** False when StoreKit is unavailable on this platform (non-iOS). Entitlements are not enforced there. */
+  /** False when StoreKit is unavailable on this platform (non-iOS). */
   purchasesConfigured: boolean;
-  /** True after Close on the paywall during this app session. */
-  paywallDismissed: boolean;
+  /** First paywall immediately after onboarding completes. */
+  postOnboardingPaywallPending: boolean;
 };
 
 /**
- * Where the app should be.
- * Not onboarded -> the 3-slide intro.
- * Onboarded without Pro, until Close this session -> the paywall.
- * Onboarded with Pro, or after Close -> the live sky.
+ * Routing guard: onboarding, mandatory post-onboarding paywall, then sky.
+ * Daily/usage paywalls are shown from the sky screen (modal), not via this gate.
  */
 export function appGate(input: GateInput): AppGate {
   if (!input.onboardedLoaded || !input.purchasesReady) return 'loading';
   if (!input.onboarded) return 'onboarding';
-  if (input.purchasesConfigured && !input.isPro && !input.paywallDismissed) return 'paywall';
+  if (input.purchasesConfigured && !input.isPro && input.postOnboardingPaywallPending) return 'paywall';
   return 'sky';
 }
 
-let sessionDismissed = false;
-const dismissListeners = new Set<() => void>();
-
-/** Lets the free sky open after Close. A new app launch shows the paywall again. */
-export function dismissPaywallForSession(): void {
-  if (sessionDismissed) return;
-  sessionDismissed = true;
-  dismissListeners.forEach((listener) => listener());
-}
-
-export function usePaywallSession(): { dismissed: boolean; dismiss: () => void } {
-  const [dismissed, setDismissed] = useState(sessionDismissed);
+/** Sync hook for components that need reactive post-onboarding paywall state. */
+export function usePostOnboardingPaywallPending(): boolean {
+  const [pending, setPending] = useState(() => isPostOnboardingPaywallPending());
   useEffect(() => {
-    const listener = () => setDismissed(sessionDismissed);
-    dismissListeners.add(listener);
+    let alive = true;
+    void readPostOnboardingPaywallPending().then((value) => {
+      if (alive) setPending(value);
+    });
+    const id = setInterval(() => setPending(isPostOnboardingPaywallPending()), 250);
     return () => {
-      dismissListeners.delete(listener);
+      alive = false;
+      clearInterval(id);
     };
   }, []);
-  return { dismissed, dismiss: dismissPaywallForSession };
+  return pending;
 }

@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PRIVACY_URL, TERMS_URL } from '../lib/config';
-import type { PaywallPlacement } from '../lib/store-products';
+import type { PaywallPlacement, PlanKindPref } from '../lib/store-products';
 import {
   BENEFITS,
   COPY,
@@ -31,6 +31,8 @@ type Props = {
   dismissible?: boolean;
   onDismiss?: () => void;
   placement?: PaywallPlacement;
+  lifetimeAppTrialEligible?: boolean;
+  initialPlanKind?: PlanKindPref | null;
 };
 
 const STARS: { top: `${number}%`; left: `${number}%`; size: number; opacity: number }[] = [
@@ -50,14 +52,45 @@ function tap() {
   Haptics.selectionAsync().catch(() => {});
 }
 
-export function PaywallScreen({ packages, status, eligibility, busy, onPurchase, onRestore, onRetry, onDismiss, dismissible = true }: Props) {
+export function PaywallScreen({
+  packages,
+  status,
+  eligibility,
+  busy,
+  onPurchase,
+  onRestore,
+  onRetry,
+  onDismiss,
+  dismissible = true,
+  placement: _placement,
+  lifetimeAppTrialEligible = false,
+  initialPlanKind = null,
+}: Props) {
   const insets = useSafeAreaInsets();
   const { height, width } = useWindowDimensions();
   const compact = height < 740 || width < 360;
-  const plans = useMemo(() => buildPlans(packages, status, eligibility), [packages, status, eligibility]);
+  const planOptions = useMemo(
+    () => ({ lifetimeAppTrialEligible }),
+    [lifetimeAppTrialEligible],
+  );
+  const plans = useMemo(
+    () => buildPlans(packages, status, eligibility, planOptions),
+    [packages, status, eligibility, planOptions],
+  );
+  const defaultKey = useMemo(() => {
+    if (initialPlanKind) {
+      const match = plans.find((plan) => plan.kind === initialPlanKind);
+      if (match) return match.key;
+    }
+    return preferredPlan(plans, initialPlanKind)?.key ?? null;
+  }, [initialPlanKind, plans]);
   const [pickedKey, setPickedKey] = useState<string | null>(null);
-  const selected = plans.find((plan) => plan.key === pickedKey) ?? preferredPlan(plans);
-  const label = ctaLabel(selected, status);
+  const selected =
+    plans.find((plan) => plan.key === (pickedKey ?? defaultKey)) ?? preferredPlan(plans, initialPlanKind);
+  const label =
+    selected?.kind === 'lifetime' && selected.trialDays
+      ? `Start ${selected.trialDays}-day free trial`
+      : ctaLabel(selected, status);
   const canBuy = status === 'ready' && !!selected?.purchasable && !!selected.productIdentifier;
   const enabled = !busy && (status === 'unavailable' || canBuy);
 

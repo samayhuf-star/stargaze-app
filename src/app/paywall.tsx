@@ -3,47 +3,39 @@ import { useCallback, useEffect, useRef } from 'react';
 import { BackHandler, View } from 'react-native';
 import { PaywallScreen } from '../components/Paywall';
 import { logAnalyticsEvent } from '../lib/analytics';
-import { appGate, usePaywallSession } from '../lib/gate';
-import { ONBOARDING_SLIDES, useOnboarded } from '../lib/onboarding';
+import { appGate, usePostOnboardingPaywallPending } from '../lib/gate';
+import { useOnboarded } from '../lib/onboarding';
+import {
+  clearPostOnboardingPaywallPending,
+  commitScheduledPaywallShown,
+} from '../lib/paywall-schedule';
 import { useOffer, usePro } from '../lib/purchases';
 import type { PaywallPlacement } from '../lib/store-products';
 import { NV } from '../sky/theme';
 
-/** Shown after onboarding. Close enters the free sky for the rest of this session. */
+/** Full-screen paywall after onboarding (first mandatory prompt). */
 export default function PostOnboardingPaywall() {
-  const { isPro, ready, unconfigured } = usePro();
+  const { isPro, ready, unconfigured, lifetimeAppTrialEligible } = usePro();
   const { loaded, onboarded } = useOnboarded();
-  const { dismissed, dismiss } = usePaywallSession();
+  const postOnboardingPending = usePostOnboardingPaywallPending();
   const offer = useOffer();
-  const { placement: placementParam, screen_index: screenIndexParam } = useLocalSearchParams<{
-    placement?: string;
-    screen_index?: string;
-  }>();
+  const { placement: placementParam } = useLocalSearchParams<{ placement?: string }>();
   const loggedPlacement = useRef<string | null>(null);
 
   const placement: PaywallPlacement =
-    placementParam === 'post_onboarding' ? 'post_onboarding' : 'first_launch';
-  const screenIndex =
-    screenIndexParam != null && screenIndexParam !== 'end'
-      ? Number.parseInt(screenIndexParam, 10)
-      : screenIndexParam === 'end'
-        ? ONBOARDING_SLIDES.length
-        : undefined;
+    placementParam === 'post_onboarding' ? 'post_onboarding' : 'post_onboarding';
 
   useEffect(() => {
-    const key = `${placement}:${screenIndexParam ?? ''}`;
-    if (loggedPlacement.current === key) return;
-    loggedPlacement.current = key;
-    void logAnalyticsEvent('paywall_view', {
-      placement,
-      screen_index: Number.isFinite(screenIndex as number) ? screenIndex : screenIndexParam,
-    });
-  }, [placement, screenIndex, screenIndexParam]);
+    if (loggedPlacement.current === placement) return;
+    loggedPlacement.current = placement;
+    void logAnalyticsEvent('paywall_view', { placement });
+  }, [placement]);
 
   const leave = useCallback(() => {
-    dismiss();
+    clearPostOnboardingPaywallPending();
+    void commitScheduledPaywallShown();
     router.replace('/');
-  }, [dismiss]);
+  }, []);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -59,7 +51,7 @@ export default function PostOnboardingPaywall() {
     onboarded,
     isPro,
     purchasesConfigured: !unconfigured,
-    paywallDismissed: dismissed,
+    postOnboardingPaywallPending: postOnboardingPending,
   });
 
   if (gate === 'loading') return <View style={{ flex: 1, backgroundColor: NV.bg }} />;
@@ -77,6 +69,7 @@ export default function PostOnboardingPaywall() {
       onRetry={offer.retry}
       onDismiss={leave}
       placement={placement}
+      lifetimeAppTrialEligible={lifetimeAppTrialEligible}
     />
   );
 }

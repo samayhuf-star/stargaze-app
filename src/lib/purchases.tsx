@@ -20,7 +20,13 @@ import { Alert, Modal, Platform } from 'react-native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { PaywallScreen } from '../components/Paywall';
 import { logAnalyticsEvent } from './analytics';
+import {
+  canStartLifetimeAppTrial,
+  isLifetimeAppTrialActive,
+  startLifetimeAppTrial,
+} from './lifetime-trial';
 import type { Eligibility, OfferStatus, RawIntro, RawPackage } from './paywall';
+import { buildPlans } from './paywall';
 import {
   ALL_PREMIUM_SKUS,
   IN_APP_SKUS,
@@ -29,6 +35,7 @@ import {
   SUBSCRIPTION_SKUS,
   type OpenPaywallContext,
   type PaywallPlacement,
+  type PlanKindPref,
 } from './store-products';
 
 export { PRO_ENTITLEMENT };
@@ -50,6 +57,7 @@ type ProContextValue = {
   ready: boolean;
   /** True when IAP is unavailable on this platform; development toggle is shown instead. */
   unconfigured: boolean;
+  lifetimeAppTrialEligible: boolean;
   openPaywall: (context?: string | OpenPaywallContext) => Promise<boolean>;
   restore: () => Promise<void>;
   manageSubscription: () => Promise<void>;
@@ -130,7 +138,7 @@ export function ProProvider({ children }: { children: ReactNode }) {
   const [isPro, setIsPro] = useState(false);
   const [ready, setReady] = useState(unconfigured);
   const [paywallOpen, setPaywallOpen] = useState(false);
-  const [paywallPlacement, setPaywallPlacement] = useState<PaywallPlacement>('in_app');
+  const [paywallPlacement, setPaywallPlacement] = useState<PaywallPlacement>('settings');
   const [storeProducts, setStoreProducts] = useState<RawPackage[]>([]);
   const [offerStatus, setOfferStatus] = useState<OfferStatus>('loading');
   const [eligibility, setEligibility] = useState<Record<string, Eligibility>>({});
@@ -153,13 +161,21 @@ export function ProProvider({ children }: { children: ReactNode }) {
     paywallDone.current = null;
   }, []);
 
-  const applyEntitlement = useCallback(async () => {
+  const [lifetimeAppTrialEligible, setLifetimeAppTrialEligible] = useState(false);
+  const [paywallPreselectPlan, setPaywallPreselectPlan] = useState<PlanKindPref | null>(null);
+
+  const refreshAccessFlags = useCallback(async () => {
     if (unconfigured) return false;
-    const pro = await hasPremiumEntitlement();
+    const storePro = await hasPremiumEntitlement();
+    const trialPro = await isLifetimeAppTrialActive();
+    const pro = storePro || trialPro;
     setIsPro(pro);
+    setLifetimeAppTrialEligible(await canStartLifetimeAppTrial());
     if (pro) closePaywall(true);
     return pro;
   }, [unconfigured, closePaywall]);
+
+  const applyEntitlement = refreshAccessFlags;
 
   const loadOfferings = useCallback(async () => {
     if (unconfigured) return;
@@ -290,32 +306,26 @@ export function ProProvider({ children }: { children: ReactNode }) {
   }, [unconfigured, applyEntitlement, loadOfferings]);
 
   const openPaywall = useCallback(
-    async (context: string | OpenPaywallContext = 'in_app') => {
+    async (context: string | OpenPaywallContext = 'settings') => {
       if (unconfigured) {
         Alert.alert('Purchases not available', 'In-app purchases are only supported on iOS development builds.');
         return false;
       }
-      const known: PaywallPlacement[] = ['first_launch', 'post_onboarding', 'onboarding_interstitial', 'in_app'];
+      const known: PaywallPlacement[] = ['post_onboarding', 'daily', 'usage', 'settings'];
       const parsed: OpenPaywallContext =
         typeof context === 'string'
           ? {
-              placement: known.includes(context as PaywallPlacement)
-                ? (context as PaywallPlacement)
-                : context === 'onboarding'
-                  ? 'post_onboarding'
-                  : 'in_app',
+              placement: known.includes(context as PaywallPlacement) ? (context as PaywallPlacement) : 'usage',
             }
           : context;
       setPaywallPlacement(parsed.placement);
+      setPaywallPreselectPlan(parsed.preselectPlan ?? null);
       paywallDone.current?.(false);
       setOfferStatus((status) => (storeProducts.length > 0 ? status : 'loading'));
       return new Promise<boolean>((resolve) => {
         paywallDone.current = resolve;
         setPaywallOpen(true);
-        void logAnalyticsEvent('paywall_view', {
-          placement: parsed.placement,
-          screen_index: parsed.screenIndex,
-        });
+        void logAnalyticsEvent('paywall_view', { placement: parsed.placement });
       });
     },
     [unconfigured, storeProducts.length],
@@ -331,6 +341,32 @@ export function ProProvider({ children }: { children: ReactNode }) {
       setBusy(true);
       pendingProductId.current = productIdentifier;
       void logAnalyticsEvent('purchase_attempt', { product_id: productIdentifier });
+
+      const plans = buildPlans(storeProducts, offerStatus, eligibility, { lifetimeAppTrialEligible });
+      const selected = plans.find((plan) => plan.productIdentifier === productIdentifier);
+      const startsAppLifetimeTrial =
+        productIdentifier === STORE_PRODUCT_IDS.lifetime &&
+        lifetimeAppTrialEligible &&
+        (selected?.trialDays ?? 0) > 0;
+
+      if (startsAppLifetimeTrial) {
+        try {
+          await startLifetimeAppTrial();
+          setLifetimeAppTrialEligible(false);
+          await refreshAccessFlags();
+          void logAnalyticsEvent('trial_start', { product_id: productIdentifier, trial_type: 'app_lifetime' });
+          closePaywall(true);
+        } catch (error) {
+          console.warn('Lifetime app trial failed', error);
+          void logAnalyticsEvent('purchase_fail', { product_id: productIdentifier, reason: 'app_trial_failed' });
+          Alert.alert('Trial not started', 'Please try again.');
+        } finally {
+          setBusy(false);
+          pendingProductId.current = null;
+        }
+        return;
+      }
+
       try {
         const isSub = row.packageType !== 'LIFETIME';
         await requestPurchase({
@@ -346,7 +382,7 @@ export function ProProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [storeProducts],
+    [storeProducts, offerStatus, eligibility, lifetimeAppTrialEligible, refreshAccessFlags, closePaywall],
   );
 
   const restore = useCallback(async () => {
@@ -407,13 +443,14 @@ export function ProProvider({ children }: { children: ReactNode }) {
       isPro,
       ready,
       unconfigured,
+      lifetimeAppTrialEligible,
       openPaywall,
       restore,
       manageSubscription,
       devTogglePro: () => setIsPro((p) => !p),
       offer,
     }),
-    [isPro, ready, unconfigured, openPaywall, restore, manageSubscription, offer],
+    [isPro, ready, unconfigured, lifetimeAppTrialEligible, openPaywall, restore, manageSubscription, offer],
   );
 
   return (
@@ -438,6 +475,8 @@ export function ProProvider({ children }: { children: ReactNode }) {
               onRetry={offer.retry}
               onDismiss={() => closePaywall(false)}
               placement={paywallPlacement}
+              lifetimeAppTrialEligible={lifetimeAppTrialEligible}
+              initialPlanKind={paywallPreselectPlan}
             />
           ) : null}
         </SafeAreaProvider>

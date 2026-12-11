@@ -12,7 +12,15 @@ import { GuideOverlay } from '../components/GuideOverlay';
 import { Pill } from '../components/Pill';
 import rawSky from '../data/sky-data.json';
 import { SUPPORT_EMAIL, TERMS_URL } from '../lib/config';
-import { appGate, usePaywallSession } from '../lib/gate';
+import { appGate, usePostOnboardingPaywallPending } from '../lib/gate';
+import { isLifetimeAppTrialExpired } from '../lib/lifetime-trial';
+import {
+  PAYWALL_KEY_ACTION_THRESHOLD,
+  commitScheduledPaywallShown,
+  evaluateScheduledPaywall,
+  recordKeyAction,
+  wasScheduledPaywallShownThisSession,
+} from '../lib/paywall-schedule';
 import { takeFind } from '../lib/pendingFind';
 import { useOnboarded } from '../lib/onboarding';
 import { useFavorites } from '../lib/favorites';
@@ -37,7 +45,7 @@ export default function SkyScreen() {
   const { width, height } = useWindowDimensions();
   const { isPro, ready, openPaywall, unconfigured, devTogglePro, restore, manageSubscription } = usePro();
   const { loaded: onboardedLoaded, onboarded } = useOnboarded();
-  const { dismissed: paywallDismissed } = usePaywallSession();
+  const postOnboardingPaywallPending = usePostOnboardingPaywallPending();
   const { observer, source, permission: locPermission } = useObserver();
   const [camPermission, requestCamPermission] = useCameraPermissions();
 
@@ -214,13 +222,46 @@ export default function SkyScreen() {
     setCamera(true);
   }, [camera, camPermission, requestCamPermission]);
 
+  const promptPaywall = useCallback(
+    async (placement: 'daily' | 'usage', preselectPlan?: 'lifetime') => {
+      if (isPro || unconfigured || wasScheduledPaywallShownThisSession()) return false;
+      const preselect = preselectPlan ?? ((await isLifetimeAppTrialExpired()) ? ('lifetime' as const) : undefined);
+      const bought = await openPaywall({ placement, preselectPlan: preselect });
+      await commitScheduledPaywallShown();
+      return bought;
+    },
+    [isPro, unconfigured, openPaywall],
+  );
+
   const requirePro = useCallback(
-    async (action: () => void, source = 'feature') => {
+    async (action: () => void) => {
       if (isPro) return action();
-      const bought = await openPaywall(source);
+      const count = await recordKeyAction();
+      const preselect = (await isLifetimeAppTrialExpired()) ? ('lifetime' as const) : undefined;
+      if (!wasScheduledPaywallShownThisSession() && count >= PAYWALL_KEY_ACTION_THRESHOLD) {
+        const bought = await promptPaywall('usage', preselect);
+        if (bought) action();
+        return;
+      }
+      const bought = await openPaywall({ placement: 'usage', preselectPlan: preselect });
       if (bought) action();
     },
-    [isPro, openPaywall],
+    [isPro, openPaywall, promptPaywall],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      if (isPro || unconfigured) return;
+      let cancelled = false;
+      (async () => {
+        const reason = await evaluateScheduledPaywall();
+        if (cancelled || !reason) return;
+        await promptPaywall(reason);
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }, [isPro, unconfigured, promptPaywall]),
   );
 
   const showCamera = camera && !!camPermission?.granted;
@@ -245,7 +286,7 @@ export default function SkyScreen() {
     onboarded,
     isPro,
     purchasesConfigured: !unconfigured,
-    paywallDismissed,
+    postOnboardingPaywallPending,
   });
   if (gate === 'loading') return <View style={styles.root} />;
   if (gate === 'onboarding') return <Redirect href="/onboarding" />;
@@ -284,7 +325,7 @@ export default function SkyScreen() {
             </Text>
           </View>
           <View style={styles.topRight}>
-            {!isPro && <Pill label="PRO" onPress={() => openPaywall('pro_pill')} active night={night} />}
+            {!isPro && <Pill label="PRO" onPress={() => void openPaywall({ placement: 'usage' })} active night={night} />}
             <Pill label="⚙︎" onPress={() => setSettingsOpen(true)} night={night} />
           </View>
         </View>
@@ -317,7 +358,7 @@ export default function SkyScreen() {
           onSlidingComplete={async (v) => {
             if (!isPro && Math.abs(v) > FREE_TIME_LIMIT_MIN) {
               setOffsetMin(Math.sign(v) * FREE_TIME_LIMIT_MIN);
-              await openPaywall('time_travel');
+              await requirePro(() => setOffsetMin(v));
             }
           }}
         />
@@ -330,9 +371,9 @@ export default function SkyScreen() {
           <Pill label="Lines" active={lines} night={night} onPress={() => setLines((v) => !v)} />
           <Pill label="Names" active={labels} night={night} onPress={() => setLabels((v) => !v)} />
           <Pill label="Night" active={night} night={night} onPress={() => setNight((v) => !v)} />
-          <Pill label="Messier" active={isPro && dsos} night={night} badge={isPro ? undefined : 'PRO'} onPress={() => requirePro(() => setDsos((v) => !v), 'messier')} />
-          <Pill label="ISS" active={issOn} night={night} badge={isPro ? undefined : 'PRO'} onPress={() => requirePro(() => setIssOn((v) => !v), 'iss')} />
-          <Pill label="Tonight" night={night} badge={isPro ? undefined : 'PRO'} onPress={() => requirePro(() => router.push('/tonight'), 'tonight')} />
+          <Pill label="Messier" active={isPro && dsos} night={night} badge={isPro ? undefined : 'PRO'} onPress={() => void requirePro(() => setDsos((v) => !v))} />
+          <Pill label="ISS" active={issOn} night={night} badge={isPro ? undefined : 'PRO'} onPress={() => void requirePro(() => setIssOn((v) => !v))} />
+          <Pill label="Tonight" night={night} badge={isPro ? undefined : 'PRO'} onPress={() => void requirePro(() => router.push('/tonight'))} />
         </ScrollView>
       </View>
 
@@ -382,7 +423,18 @@ export default function SkyScreen() {
                 <Text style={styles.settingLabel}>Subscription</Text>
                 <Text style={styles.settingHelp}>{isPro ? 'Stargaze Pro is active' : 'Free plan'}</Text>
               </View>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                {!isPro ? (
+                  <Pill
+                    label="Go Pro"
+                    onPress={() => {
+                      void (async () => {
+                        const preselect = (await isLifetimeAppTrialExpired()) ? ('lifetime' as const) : undefined;
+                        await openPaywall({ placement: 'settings', preselectPlan: preselect });
+                      })();
+                    }}
+                  />
+                ) : null}
                 <Pill label="Restore" onPress={restore} />
                 <Pill label="Manage" onPress={manageSubscription} />
               </View>

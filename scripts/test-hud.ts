@@ -40,17 +40,20 @@ const layout = readFileSync(resolve('src/app/_layout.tsx'), 'utf8');
 
 ok('onboarding storage key is v3', ONBOARDING_STORAGE_KEY === 'onboarded-v3' && onboardingLib.includes("export const ONBOARDING_STORAGE_KEY = 'onboarded-v3'"));
 ok('sky screen uses the shared onboarding flag', index.includes('useOnboarded') && index.includes('appGate'));
-ok('onboarding shows interstitial paywalls', onboarding.includes('onboarding_interstitial') && onboarding.includes('showSlidePaywall'));
-ok('onboarding finishes with a final paywall', onboarding.includes("placement: 'post_onboarding'") && onboarding.includes('pathname: \'/paywall\''));
+ok('onboarding has no interstitial paywalls', !onboarding.includes('onboarding_interstitial') && !onboarding.includes('showSlidePaywall'));
+ok('onboarding finishes with post-onboarding paywall route', onboarding.includes('markPostOnboardingPaywallPending') && onboarding.includes("placement: 'post_onboarding'") && onboarding.includes('pathname: \'/paywall\''));
 
-const ready = { onboardedLoaded: true, purchasesReady: true, purchasesConfigured: true, paywallDismissed: false };
+const ready = { onboardedLoaded: true, purchasesReady: true, purchasesConfigured: true, postOnboardingPaywallPending: false };
+const pending = { ...ready, onboarded: true, isPro: false, postOnboardingPaywallPending: true };
 ok('not onboarded goes to onboarding', appGate({ ...ready, onboarded: false, isPro: false }) === 'onboarding');
-ok('onboarded without pro goes to the paywall', appGate({ ...ready, onboarded: true, isPro: false }) === 'paywall');
-ok('closing the paywall enters the free sky', appGate({ ...ready, onboarded: true, isPro: false, paywallDismissed: true }) === 'sky');
+ok('onboarded without pro and pending goes to the paywall', appGate(pending) === 'paywall');
+ok('after post-onboarding paywall clears, free sky', appGate({ ...ready, onboarded: true, isPro: false }) === 'sky');
 ok('onboarded with pro goes to the sky', appGate({ ...ready, onboarded: true, isPro: true }) === 'sky');
 ok('storage still loading holds the gate', appGate({ ...ready, onboardedLoaded: false, onboarded: false, isPro: false }) === 'loading');
 ok('purchases still loading holds the gate', appGate({ ...ready, purchasesReady: false, onboarded: true, isPro: false }) === 'loading');
-ok('post-onboarding paywall can close into the sky', hardPaywall.includes('onDismiss={leave}') && hardPaywall.includes('dismissPaywallForSession') === false && hardPaywall.includes('usePaywallSession'));
+ok('post-onboarding paywall can close into the sky', hardPaywall.includes('onDismiss={leave}') && hardPaywall.includes('clearPostOnboardingPaywallPending') && !hardPaywall.includes('usePaywallSession'));
+ok('settings opens the StoreKit paywall', index.includes("placement: 'settings'") && index.includes('Go Pro'));
+ok('scheduled paywall uses daily and usage placements', purchases.includes("'daily'") && purchases.includes("'usage'") && index.includes('evaluateScheduledPaywall'));
 ok('hardware back closes the paywall', hardPaywall.includes('hardwareBackPress') && hardPaywall.includes('leave()'));
 ok('paywall route locks swipe back', layout.includes('name="paywall"') && layout.includes('gestureEnabled: false') && layout.includes('fullScreenGestureEnabled: false'));
 ok('every paywall screen has a close button', paywall.includes('paywall-close') && paywall.includes('×') && paywall.includes('onDismiss'));

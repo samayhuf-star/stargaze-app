@@ -15,6 +15,7 @@ import {
   type OnboardingArt,
   useOnboarded,
 } from '../lib/onboarding';
+import { isPostOnboardingPaywallPending, markPostOnboardingPaywallPending } from '../lib/paywall-schedule';
 import { usePro } from '../lib/purchases';
 
 const ART: Record<OnboardingArt, typeof ArtSky> = {
@@ -33,16 +34,8 @@ export default function Onboarding() {
   const [busy, setBusy] = useState(false);
   const list = useRef<FlatList<(typeof ONBOARDING_SLIDES)[number]>>(null);
   const last = index === ONBOARDING_SLIDES.length - 1;
-  const { isPro, ready, unconfigured, openPaywall } = usePro();
+  const { isPro, ready, unconfigured } = usePro();
   const { complete } = useOnboarded();
-
-  const showSlidePaywall = useCallback(
-    async (slideIndex: number) => {
-      if (isPro || unconfigured) return false;
-      return openPaywall({ placement: 'onboarding_interstitial', screenIndex: slideIndex });
-    },
-    [isPro, unconfigured, openPaywall],
-  );
 
   const enterSky = useCallback(() => {
     const next = appGate({
@@ -51,17 +44,15 @@ export default function Onboarding() {
       onboarded: true,
       isPro,
       purchasesConfigured: !unconfigured,
-      paywallDismissed: false,
+      postOnboardingPaywallPending: isPostOnboardingPaywallPending(),
     });
-    router.replace(next === 'paywall' ? { pathname: '/paywall', params: { placement: 'post_onboarding', screen_index: 'end' } } : '/');
+    router.replace(next === 'paywall' ? { pathname: '/paywall', params: { placement: 'post_onboarding' } } : '/');
   }, [isPro, ready, unconfigured]);
 
   const finish = async () => {
     await complete();
     void logAnalyticsEvent('onboarding_complete');
-    if (!isPro && !unconfigured) {
-      await openPaywall({ placement: 'post_onboarding', screenIndex: ONBOARDING_SLIDES.length });
-    }
+    if (!isPro && !unconfigured) markPostOnboardingPaywallPending();
     enterSky();
   };
 
@@ -70,20 +61,10 @@ export default function Onboarding() {
     list.current?.scrollToIndex({ index: next, animated: true });
   };
 
-  const advanceFrom = async (slideIndex: number, nextIndex: number) => {
-    const bought = await showSlidePaywall(slideIndex);
-    if (bought) {
-      await finish();
-      return;
-    }
-    go(nextIndex);
-  };
-
   const allow = async () => {
     if (busy) return;
     setBusy(true);
     try {
-      await showSlidePaywall(index);
       await Location.requestForegroundPermissionsAsync();
       await Camera.requestCameraPermissionsAsync();
       await DeviceMotion.requestPermissionsAsync();
@@ -95,11 +76,7 @@ export default function Onboarding() {
     }
   };
 
-  const skipToEnd = async () => {
-    const end = ONBOARDING_SLIDES.length - 1;
-    if (index < end) await showSlidePaywall(index);
-    go(end);
-  };
+  const skipToEnd = () => go(ONBOARDING_SLIDES.length - 1);
 
   const onViewable = useCallback(({ viewableItems }: { viewableItems: { index?: number | null }[] }) => {
     if (viewableItems[0]?.index != null) setIndex(viewableItems[0].index);
@@ -168,11 +145,7 @@ export default function Onboarding() {
             </Pressable>
           </>
         ) : (
-          <Pressable
-            onPress={() => void advanceFrom(index, index + 1)}
-            style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-            accessibilityRole="button"
-          >
+          <Pressable onPress={() => go(index + 1)} style={({ pressed }) => [styles.button, pressed && styles.pressed]} accessibilityRole="button">
             <Text style={styles.buttonText}>Next</Text>
           </Pressable>
         )}

@@ -1,6 +1,5 @@
 /**
  * Live App Store Connect product IDs for Stargaze (bundle com.samay.stargaze).
- * Do not use RevenueCat Test Store or com.krosz.* unless ASC products are recreated there.
  */
 export const STORE_PRODUCT_IDS = {
   weekly: 'com.samay.stargaze.weekly',
@@ -19,13 +18,14 @@ export const IN_APP_SKUS = [STORE_PRODUCT_IDS.lifetime] as const;
 
 export const ALL_PREMIUM_SKUS = [...SUBSCRIPTION_SKUS, ...IN_APP_SKUS] as const;
 
-export type PaywallPlacement = 'first_launch' | 'post_onboarding' | 'onboarding_interstitial' | 'in_app';
+export type PaywallPlacement = 'post_onboarding' | 'daily' | 'usage' | 'settings';
+
+export type PlanKindPref = 'weekly' | 'monthly' | 'yearly' | 'lifetime';
 
 export type OpenPaywallContext = {
   placement: PaywallPlacement;
-  /** 0-based onboarding slide index when placement is onboarding_interstitial. */
-  screenIndex?: number;
+  /** Preselect a plan row when opening (e.g. lifetime after app trial ends). */
+  preselectPlan?: PlanKindPref;
 };
 
-/** Logical premium access (StoreKit entitlement for any premium SKU). */
 export const PRO_ENTITLEMENT = 'pro';
