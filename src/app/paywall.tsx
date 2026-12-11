@@ -1,11 +1,12 @@
-import { Redirect, router } from 'expo-router';
-import { useCallback, useEffect } from 'react';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef } from 'react';
 import { BackHandler, View } from 'react-native';
-import Purchases from 'react-native-purchases';
 import { PaywallScreen } from '../components/Paywall';
+import { logAnalyticsEvent } from '../lib/analytics';
 import { appGate, usePaywallSession } from '../lib/gate';
 import { useOnboarded } from '../lib/onboarding';
 import { useOffer, usePro } from '../lib/purchases';
+import type { PaywallPlacement } from '../lib/store-products';
 import { NV } from '../sky/theme';
 
 /** Shown after onboarding. Close enters the free sky for the rest of this session. */
@@ -14,6 +15,17 @@ export default function PostOnboardingPaywall() {
   const { loaded, onboarded } = useOnboarded();
   const { dismissed, dismiss } = usePaywallSession();
   const offer = useOffer();
+  const { placement: placementParam } = useLocalSearchParams<{ placement?: string }>();
+  const loggedPlacement = useRef<string | null>(null);
+
+  const placement: PaywallPlacement =
+    placementParam === 'post_onboarding' ? 'post_onboarding' : 'first_launch';
+
+  useEffect(() => {
+    if (loggedPlacement.current === placement) return;
+    loggedPlacement.current = placement;
+    void logAnalyticsEvent('paywall_view', { placement });
+  }, [placement]);
 
   const leave = useCallback(() => {
     dismiss();
@@ -27,11 +39,6 @@ export default function PostOnboardingPaywall() {
     });
     return () => sub.remove();
   }, [leave]);
-
-  useEffect(() => {
-    if (unconfigured) return;
-    Purchases.setAttributes({ paywall_source: 'onboarding' });
-  }, [unconfigured]);
 
   const gate = appGate({
     onboardedLoaded: loaded,
@@ -56,6 +63,7 @@ export default function PostOnboardingPaywall() {
       onRestore={offer.restore}
       onRetry={offer.retry}
       onDismiss={leave}
+      placement={placement}
     />
   );
 }

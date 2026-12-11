@@ -1,6 +1,6 @@
 /**
  * Paywall copy and plan mapping.
- * Prices come from the current RevenueCat offering (StoreKit). The amounts
+ * Prices come from StoreKit (expo-iap). The amounts
  * below are US list prices used only when a configured package has no
  * price string yet, or while the App Store request is still in flight.
  * No product identifier is invented here: a plan can be purchased only when
@@ -53,14 +53,14 @@ export const FALLBACK_PRICE: Record<StandardKind, string> = {
   weekly: '$2.99',
   monthly: '$5.99',
   yearly: '$29.99',
-  lifetime: '$39.99',
+  lifetime: '$29.99',
 };
 
 const FALLBACK_AMOUNT: Record<StandardKind, number> = {
   weekly: 2.99,
   monthly: 5.99,
   yearly: 29.99,
-  lifetime: 39.99,
+  lifetime: 29.99,
 };
 
 const PERIOD_DAYS: Record<StandardKind, number | null> = {

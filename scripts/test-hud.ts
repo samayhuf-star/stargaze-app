@@ -58,7 +58,7 @@ ok('paywall route locks swipe back', layout.includes('name="paywall"') && layout
 ok('every paywall screen has a close button', paywall.includes('paywall-close') && paywall.includes('×') && paywall.includes('onDismiss'));
 ok('find sheet avoids the keyboard and keeps taps', find.includes('KeyboardAvoidingView') && find.includes("behavior={Platform.OS === 'ios' ? 'padding' : 'height'}") && find.includes('keyboardShouldPersistTaps="handled"'));
 ok('paywall headline and palette are unchanged', paywallCopy.includes('See the full sky tonight') && paywall.includes('COLORS'));
-ok('purchases still buy the RevenueCat package', purchases.includes('Purchases.purchasePackage') && purchases.includes("PRO_ENTITLEMENT = 'pro'"));
+ok('purchases use native StoreKit', purchases.includes('requestPurchase') && purchases.includes("PRO_ENTITLEMENT = 'pro'"));
 ok('hud amber is distinct from the paywall blue', NV.accent !== COLORS.accent && NV.bg === '#05070E' && NV.raised === '#0A0F1F');
 
 const forbidden = [/\bartificial intelligence\b/i, /\bmedical\b/i, /\bdiagnos/i, /\btherapy\b/i, /\btreatment\b/i, /\bAI\b/];

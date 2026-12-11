@@ -7,6 +7,7 @@ import { useCallback, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArtFind, ArtNight, ArtSky } from '../components/OnboardArt';
+import { logAnalyticsEvent } from '../lib/analytics';
 import { appGate } from '../lib/gate';
 import { ONBOARDING_PERMISSIONS, ONBOARDING_SLIDES, useOnboarded } from '../lib/onboarding';
 import { usePro } from '../lib/purchases';
@@ -27,6 +28,7 @@ export default function Onboarding() {
 
   const finish = async () => {
     await complete();
+    void logAnalyticsEvent('onboarding_complete');
     const next = appGate({
       onboardedLoaded: true,
       purchasesReady: ready,
@@ -35,7 +37,7 @@ export default function Onboarding() {
       purchasesConfigured: !unconfigured,
       paywallDismissed: false,
     });
-    router.replace(next === 'paywall' ? '/paywall' : '/');
+    router.replace(next === 'paywall' ? { pathname: '/paywall', params: { placement: 'post_onboarding' } } : '/');
   };
   const go = (next: number) => {
     Haptics.selectionAsync().catch(() => {});

@@ -7,7 +7,7 @@ export type GateInput = {
   purchasesReady: boolean;
   onboarded: boolean;
   isPro: boolean;
-  /** False when RevenueCat has no key. There is no entitlement to enforce, so the sky stays reachable for development. */
+  /** False when StoreKit is unavailable on this platform (non-iOS). Entitlements are not enforced there. */
   purchasesConfigured: boolean;
   /** True after Close on the paywall during this app session. */
   paywallDismissed: boolean;

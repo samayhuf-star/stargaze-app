@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import app from '../app.json';
+import appJson from '../app.json';
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const app = { expo: require('../app.config.js')().expo ?? appJson.expo };
 import {
   BENEFITS,
   COPY,
@@ -36,7 +39,7 @@ const standard = [
   pkg('ANNUAL', 'com.samay.stargaze.yearly', '$29.99', 29.99),
   pkg('MONTHLY', 'com.samay.stargaze.monthly', '$5.99', 5.99),
   pkg('WEEKLY', 'com.samay.stargaze.weekly', '$2.99', 2.99),
-  pkg('LIFETIME', 'com.samay.stargaze.lifetime', '$39.99', 39.99, { introPrice: null }),
+  pkg('LIFETIME', 'com.samay.stargaze.lifetime', '$29.99', 29.99, { introPrice: null }),
 ];
 
 // Placeholders before StoreKit answers, and when it doesn't.
@@ -65,7 +68,7 @@ for (const plan of live) {
 ok('default plan is yearly', preferredPlan(live)?.kind === 'yearly');
 ok('yearly trial CTA', ctaLabel(preferredPlan(live), 'ready') === 'Start 7-day free trial');
 ok('yearly reassurance names price and cancel', reassurance(preferredPlan(live), 'ready') === '7 days free, then $29.99/year. Cancel anytime.');
-ok('lifetime reassurance has no renewal', reassurance(live.find((p) => p.kind === 'lifetime') ?? null, 'ready') === '$39.99 once. Yours to keep.');
+ok('lifetime reassurance has no renewal', reassurance(live.find((p) => p.kind === 'lifetime') ?? null, 'ready') === '$29.99 once. Yours to keep.');
 ok('lifetime CTA does not claim a trial', ctaLabel(live.find((p) => p.kind === 'lifetime') ?? null, 'ready') === 'Unlock forever');
 
 const euro = buildPlans([pkg('ANNUAL', 'com.samay.stargaze.yearly', '€29,99', 29.99)], 'ready');
@@ -162,16 +165,20 @@ ok('screen renders the dismiss, restore, terms, and privacy controls', ['paywall
 ok('paywall uses safe area insets', paywallSource.includes('useSafeAreaInsets'));
 
 const purchaseSource = readFileSync(resolve('src/lib/purchases.tsx'), 'utf8');
-ok('purchase still uses the RevenueCat package', purchaseSource.includes('Purchases.purchasePackage'));
-ok('restore still uses RevenueCat', purchaseSource.includes('Purchases.restorePurchases'));
-ok('offerings still come from RevenueCat', purchaseSource.includes('Purchases.getOfferings'));
-ok('entitlement id is unchanged', purchaseSource.includes("export const PRO_ENTITLEMENT = 'pro'"));
-ok('customer center remains', purchaseSource.includes('presentCustomerCenter'));
+const storeProducts = readFileSync(resolve('src/lib/store-products.ts'), 'utf8');
+ok('purchase uses StoreKit requestPurchase', purchaseSource.includes('requestPurchase'));
+ok('restore checks currentEntitlementIOS', purchaseSource.includes('currentEntitlementIOS'));
+ok('products load via expo-iap fetchProducts', purchaseSource.includes('fetchProducts'));
+ok('entitlement id is unchanged', storeProducts.includes("PRO_ENTITLEMENT = 'pro'"));
+ok('manage subscriptions uses StoreKit UI', purchaseSource.includes('showManageSubscriptionsIOS'));
+ok('monthly product id is configured', storeProducts.includes("'com.samay.stargaze.monthly'"));
+ok('yearly product id is configured', storeProducts.includes("'com.samay.stargaze.yearly'"));
+ok('lifetime product id is configured', storeProducts.includes("'com.samay.stargaze.lifetime'"));
 
 ok('marketing version is 1.2.0', app.expo.version === '1.2.0');
 ok('eas project id unchanged', app.expo.extra.eas.projectId === '0c2d74e9-045e-4171-813e-9912426a9c2c');
 ok('owner unchanged', app.expo.owner === 'kroszs-team');
-ok('ios.buildNumber stays unset for remote autoincrement', !('buildNumber' in app.expo.ios));
+ok('ios.buildNumber bumped for release', app.expo.ios?.buildNumber === '12');
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

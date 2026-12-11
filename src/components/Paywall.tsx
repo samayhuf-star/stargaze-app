@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PRIVACY_URL, TERMS_URL } from '../lib/config';
+import type { PaywallPlacement } from '../lib/store-products';
 import {
   BENEFITS,
   COPY,
@@ -29,6 +30,7 @@ type Props = {
   /** Dismiss control for the in-app sheet. The post-onboarding gate passes false. */
   dismissible?: boolean;
   onDismiss?: () => void;
+  placement?: PaywallPlacement;
 };
 
 const STARS: { top: `${number}%`; left: `${number}%`; size: number; opacity: number }[] = [

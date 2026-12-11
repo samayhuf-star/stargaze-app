@@ -401,7 +401,7 @@ export default function SkyScreen() {
               <View style={styles.settingRow}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.settingLabel}>Developer: Pro {isPro ? 'on' : 'off'}</Text>
-                  <Text style={styles.settingHelp}>RevenueCat key not set. This toggle only exists in development.</Text>
+                  <Text style={styles.settingHelp}>StoreKit unavailable on this platform. This toggle only exists in development.</Text>
                 </View>
                 <Switch value={isPro} onValueChange={devTogglePro} />
               </View>
