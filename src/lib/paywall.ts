@@ -1,10 +1,8 @@
 /**
  * Paywall copy and plan mapping.
- * Prices come from the current RevenueCat offering (StoreKit). The amounts
- * below are US list prices used only when a configured package has no
- * price string yet, or while the App Store request is still in flight.
- * No product identifier is invented here: a plan can be purchased only when
- * it was returned on that offering.
+ * Prices come from StoreKit / Play via expo-iap. The amounts below are US list
+ * prices used only when a configured product has no price string yet, or while
+ * the store request is still in flight. No product identifier is invented here.
  */
 
 export const TRIAL_DAYS = 7;

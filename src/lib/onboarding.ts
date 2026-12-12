@@ -1,12 +1,21 @@
 import { useEffect, useState } from 'react';
 import { readJson, writeJson } from './storage';
 
-/** New key so testers who finished onboarded-v1 on build 10 see this flow once. Favourites and purchases are stored separately. */
-export const ONBOARDING_STORAGE_KEY = 'onboarded-v2';
+/** New key so testers who finished onboarded-v2 see the expanded flow once. */
+export const ONBOARDING_STORAGE_KEY = 'onboarded-v3';
+
+export type InterestId = 'stars' | 'planets' | 'constellations' | 'iss';
+export type ExperienceLevel = 'new' | 'casual' | 'advanced';
+
+export type OnboardingProfile = {
+  interests: InterestId[];
+  experience: ExperienceLevel;
+};
+
+export const ONBOARDING_PROFILE_KEY = 'onboarding-profile-v1';
 
 type Listener = (value: boolean) => void;
 
-/** null until AsyncStorage has been read this session. */
 let cached: boolean | null = null;
 const listeners = new Set<Listener>();
 
@@ -15,7 +24,6 @@ function publish(value: boolean) {
   listeners.forEach((listener) => listener(value));
 }
 
-/** Shared onboarding flag so a route guard updates in the same turn the intro is finished. */
 export function useOnboarded(): { loaded: boolean; onboarded: boolean; complete: () => Promise<void> } {
   const [onboarded, setOnboarded] = useState(() => cached === true);
   const [loaded, setLoaded] = useState(() => cached !== null);
@@ -47,23 +55,85 @@ export function useOnboarded(): { loaded: boolean; onboarded: boolean; complete:
   return { loaded, onboarded, complete };
 }
 
-export const ONBOARDING_SLIDES = [
+export async function saveOnboardingProfile(profile: OnboardingProfile): Promise<void> {
+  await writeJson(ONBOARDING_PROFILE_KEY, profile);
+}
+
+export async function readOnboardingProfile(): Promise<OnboardingProfile | null> {
+  return readJson<OnboardingProfile | null>(ONBOARDING_PROFILE_KEY, null);
+}
+
+export type OnboardingStep =
+  | { id: 'welcome'; title: string; body: string }
+  | { id: 'interests'; title: string; body: string }
+  | { id: 'experience'; title: string; body: string }
+  | { id: 'value_ar'; title: string; body: string }
+  | { id: 'value_guide'; title: string; body: string }
+  | { id: 'value_night'; title: string; body: string }
+  | { id: 'location'; title: string; body: string }
+  | { id: 'sensors'; title: string; body: string }
+  | { id: 'notifications'; title: string; body: string };
+
+export const ONBOARDING_STEPS: OnboardingStep[] = [
   {
-    id: 'sky',
-    title: 'Point your phone at the sky',
-    body: 'Instant live star, planet and constellation identification, in real time.',
+    id: 'welcome',
+    title: 'Your pocket planetarium',
+    body: 'Stargaze Lite maps the real sky to your phone so you can identify stars, planets, and constellations in seconds.',
   },
   {
-    id: 'guide',
-    title: 'Interactive Sky Guide & Search',
-    body: "Find planets, constellations and deep-sky objects with guided direction arrows and tonight's best viewing highlights.",
+    id: 'interests',
+    title: 'What do you want to spot first?',
+    body: 'Pick a few topics and we will tune Tonight highlights and gentle reminders for you.',
   },
   {
-    id: 'night',
-    title: 'Night-Vision Friendly Viewing',
-    body: 'A dark-adapted sky mode for outdoor viewing, so the screen does not wash out your night vision.',
+    id: 'experience',
+    title: 'How familiar is the night sky?',
+    body: 'We will match tips and labels to your comfort level under the stars.',
   },
-] as const;
+  {
+    id: 'value_ar',
+    title: 'AR-style sky matching',
+    body: 'Tilt and pan to line up the map with the real sky. Fainter objects stay visible when you upgrade to Pro.',
+  },
+  {
+    id: 'value_guide',
+    title: 'Guided find & Tonight',
+    body: 'Search any object, follow arrows, and see rise and set times, ISS flyovers, and moon phase at a glance.',
+  },
+  {
+    id: 'value_night',
+    title: 'Built for dark skies',
+    body: 'Night-vision red mode keeps your eyes adapted while labels stay readable outdoors.',
+  },
+  {
+    id: 'location',
+    title: 'Accurate sky for where you stand',
+    body: 'Location is used on device to calculate which stars are above your horizon. We never sell your location.',
+  },
+  {
+    id: 'sensors',
+    title: 'Camera & motion for live AR',
+    body: 'Motion aligns the map to where you point. Camera optionally shows the live sky behind the star chart.',
+  },
+  {
+    id: 'notifications',
+    title: 'Helpful sky alerts',
+    body: 'Up to two or three quiet pings a day: tonight’s highlights, bright ISS passes, and moon phase changes.',
+  },
+];
+
+export const INTEREST_OPTIONS: { id: InterestId; label: string; hint: string }[] = [
+  { id: 'stars', label: 'Bright stars', hint: 'Learn the seasonal sky' },
+  { id: 'planets', label: 'Planets', hint: 'Follow Mars, Jupiter, and friends' },
+  { id: 'constellations', label: 'Constellations', hint: 'Orion, Ursa Major, and more' },
+  { id: 'iss', label: 'ISS passes', hint: 'Catch flyovers overhead' },
+];
+
+export const EXPERIENCE_OPTIONS: { id: ExperienceLevel; label: string; detail: string }[] = [
+  { id: 'new', label: 'Just getting started', detail: 'Simple labels and gentle prompts' },
+  { id: 'casual', label: 'Weekend stargazer', detail: 'Balanced detail for quick sessions' },
+  { id: 'advanced', label: 'Experienced observer', detail: 'Deeper catalogs and precision tools' },
+];
 
 export const ONBOARDING_PERMISSIONS = [
   { name: 'Location', why: 'Works out which stars are above you' },
