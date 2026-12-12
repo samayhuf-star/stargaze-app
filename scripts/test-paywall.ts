@@ -154,7 +154,7 @@ for (const status of statuses) {
   assertClean(`${status} paywall copy`, visibleCopy(plans, status).join('\n'));
 }
 
-const files = ['src/lib/paywall.ts', 'src/components/Paywall.tsx', 'src/lib/purchases.tsx', 'src/app/onboarding.tsx', 'src/app/tonight.tsx'];
+const files = ['src/lib/paywall.ts', 'src/components/Paywall.tsx', 'src/lib/purchases.tsx', 'src/app/onboarding.tsx', 'src/app/tonight.tsx', 'src/lib/analytics.ts', 'src/lib/admob-config.ts'];
 for (const file of files) assertClean(file, readFileSync(resolve(file), 'utf8'));
 
 const paywallSource = readFileSync(resolve('src/components/Paywall.tsx'), 'utf8');
@@ -162,15 +162,21 @@ ok('screen renders the dismiss, restore, terms, and privacy controls', ['paywall
 ok('paywall uses safe area insets', paywallSource.includes('useSafeAreaInsets'));
 
 const purchaseSource = readFileSync(resolve('src/lib/purchases.tsx'), 'utf8');
-ok('purchase still uses the RevenueCat package', purchaseSource.includes('Purchases.purchasePackage'));
-ok('restore still uses RevenueCat', purchaseSource.includes('Purchases.restorePurchases'));
-ok('offerings still come from RevenueCat', purchaseSource.includes('Purchases.getOfferings'));
+ok('purchases use expo-iap', purchaseSource.includes('useIAP') && purchaseSource.includes('requestPurchase'));
+ok('restore uses expo-iap', purchaseSource.includes('restorePurchases'));
+ok(
+  'catalog lists standard skus',
+  readFileSync(resolve('src/lib/products.ts'), 'utf8').includes('com.samay.stargaze.yearly'),
+);
 ok('entitlement id is unchanged', purchaseSource.includes("export const PRO_ENTITLEMENT = 'pro'"));
-ok('customer center remains', purchaseSource.includes('presentCustomerCenter'));
+ok('subscription management deep link remains', purchaseSource.includes('deepLinkToSubscriptions'));
+
+ok('analytics events are defined', readFileSync(resolve('src/lib/analytics.ts'), 'utf8').includes('onboarding_complete'));
+ok('admob test file is marked', readFileSync(resolve('src/lib/admob-config.ts'), 'utf8').includes('TEST - replace with real'));
 
 ok('marketing version is 1.2.0', app.expo.version === '1.2.0');
 ok('eas project id unchanged', app.expo.extra.eas.projectId === '0c2d74e9-045e-4171-813e-9912426a9c2c');
-ok('owner unchanged', app.expo.owner === 'kroszs-team');
+ok('expo owner is krosz-ios', app.expo.owner === 'krosz-ios');
 ok('ios.buildNumber stays unset for remote autoincrement', !('buildNumber' in app.expo.ios));
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');

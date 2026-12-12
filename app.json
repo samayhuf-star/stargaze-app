@@ -11,7 +11,9 @@
       "bundleIdentifier": "com.samay.stargaze",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "UIBackgroundModes": ["remote-notification"]
+        "UIBackgroundModes": [
+          "remote-notification"
+        ]
       },
       "entitlements": {
         "aps-environment": "production"
@@ -64,10 +66,21 @@
           "backgroundColor": "#05070E",
           "imageWidth": 200
         }
-      ]
+      ],
+      "expo-iap",
+      "@react-native-firebase/app",
+      "@react-native-firebase/analytics",
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-3940256099942544~3347511713",
+          "iosAppId": "ca-app-pub-3940256099942544~1458002511"
+        }
+      ],
+      "expo-tracking-transparency"
     ],
     "scheme": "stargaze",
-    "owner": "kroszs-team",
+    "owner": "krosz-ios",
     "extra": {
       "eas": {
         "projectId": "0c2d74e9-045e-4171-813e-9912426a9c2c"

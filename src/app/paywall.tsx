@@ -1,8 +1,8 @@
 import { Redirect, router } from 'expo-router';
 import { useCallback, useEffect } from 'react';
 import { BackHandler, View } from 'react-native';
-import Purchases from 'react-native-purchases';
 import { PaywallScreen } from '../components/Paywall';
+import { logPaywallShown } from '../lib/analytics';
 import { appGate, usePaywallSession } from '../lib/gate';
 import { useOnboarded } from '../lib/onboarding';
 import { useOffer, usePro } from '../lib/purchases';
@@ -29,9 +29,8 @@ export default function PostOnboardingPaywall() {
   }, [leave]);
 
   useEffect(() => {
-    if (unconfigured) return;
-    Purchases.setAttributes({ paywall_source: 'onboarding' });
-  }, [unconfigured]);
+    logPaywallShown('onboarding');
+  }, []);
 
   const gate = appGate({
     onboardedLoaded: loaded,

@@ -199,7 +199,12 @@ function PlanRow({ plan, selected, onPress }: { plan: DisplayPlan; selected: boo
       accessibilityState={{ selected }}
       accessibilityLabel={`${plan.title}. ${plan.price}. ${plan.detail}`}
       onPress={onPress}
-      style={({ pressed }) => [styles.plan, selected && styles.planOn, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.plan,
+        plan.kind === 'yearly' && styles.planFeatured,
+        selected && styles.planOn,
+        pressed && styles.pressed,
+      ]}
     >
       <View style={[styles.radio, selected && styles.radioOn]}>{selected ? <View style={styles.radioDot} /> : null}</View>
       <View style={styles.planCopy}>
@@ -259,6 +264,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     minHeight: 64,
   },
+  planFeatured: { borderWidth: 2, borderColor: COLORS.accent },
   planOn: { borderColor: COLORS.accent, backgroundColor: 'rgba(127,178,255,0.12)' },
   radio: {
     width: 22,
