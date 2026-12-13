@@ -9,9 +9,12 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.samay.stargaze",
+      "googleServicesFile": "./GoogleService-Info.plist",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "UIBackgroundModes": ["remote-notification"]
+        "UIBackgroundModes": [
+          "remote-notification"
+        ]
       },
       "entitlements": {
         "aps-environment": "production"
@@ -24,7 +27,8 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.samay.stargaze"
+      "package": "com.samay.stargaze",
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -64,10 +68,21 @@
           "backgroundColor": "#05070E",
           "imageWidth": 200
         }
-      ]
+      ],
+      "expo-iap",
+      "@react-native-firebase/app",
+      "@react-native-firebase/analytics",
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-1744216572388334~2550856614",
+          "iosAppId": "ca-app-pub-1744216572388334~8349746692"
+        }
+      ],
+      "expo-tracking-transparency"
     ],
     "scheme": "stargaze",
-    "owner": "kroszs-team",
+    "owner": "krosz-ios",
     "extra": {
       "eas": {
         "projectId": "0c2d74e9-045e-4171-813e-9912426a9c2c"

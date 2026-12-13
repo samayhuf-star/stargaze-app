@@ -3,6 +3,7 @@ import { FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, S
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { findListMaxHeight, useKeyboardInset } from '../lib/keyboard';
 import { searchCatalog, type SearchEntry } from '../sky/align';
+import { FindNativeAd } from './ads/FindNativeAd';
 import { NV } from '../sky/theme';
 
 type Props = { visible: boolean; catalog: SearchEntry[]; favoriteIds?: string[]; onPick: (e: SearchEntry) => void; onClose: () => void };
@@ -65,6 +66,7 @@ function FindBody({ catalog, favoriteIds = [], onPick, onClose }: Omit<Props, 'v
             clearButtonMode="while-editing"
             onSubmitEditing={Keyboard.dismiss}
           />
+          <FindNativeAd />
           <FlatList
             data={results}
             keyExtractor={(e) => e.id}

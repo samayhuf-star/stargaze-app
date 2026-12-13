@@ -9,7 +9,7 @@ const SECTIONS: [string, string][] = [
   ['Camera', 'The camera feed is shown behind the star map when you turn Camera on. Nothing is recorded, saved or uploaded.'],
   ['Motion and compass', 'Motion sensors and the compass match the map to where you point your phone. Readings stay on the device.'],
   ['Satellite data', 'When you are online, the app downloads the public orbital elements of the International Space Station from CelesTrak. That request contains no personal information.'],
-  ['Purchases', 'Subscriptions are handled by Apple. We use RevenueCat to confirm whether you have Pro. RevenueCat receives an anonymous app user ID and purchase status, not your name or location.'],
+  ['Purchases', 'Subscriptions and lifetime unlocks are handled by Apple or Google Play through the native store. We check purchase status on your device to enable Pro features. Purchase receipts go to the platform, not our servers.'],
   ['Saved items', 'Favourites and settings are stored only on your device.'],
   ['Children', 'Stargaze is suitable for all ages and does not knowingly collect data from anyone.'],
   ['Contact', `Questions: ${SUPPORT_EMAIL}`],

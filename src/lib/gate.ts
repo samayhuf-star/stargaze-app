@@ -7,7 +7,7 @@ export type GateInput = {
   purchasesReady: boolean;
   onboarded: boolean;
   isPro: boolean;
-  /** False when RevenueCat has no key. There is no entitlement to enforce, so the sky stays reachable for development. */
+  /** False on web (no native store). When false, the sky stays reachable for development. */
   purchasesConfigured: boolean;
   /** True after Close on the paywall during this app session. */
   paywallDismissed: boolean;
@@ -15,7 +15,7 @@ export type GateInput = {
 
 /**
  * Where the app should be.
- * Not onboarded -> the 3-slide intro.
+ * Not onboarded -> the onboarding flow.
  * Onboarded without Pro, until Close this session -> the paywall.
  * Onboarded with Pro, or after Close -> the live sky.
  */

@@ -18,6 +18,9 @@ import { useOnboarded } from '../lib/onboarding';
 import { useFavorites } from '../lib/favorites';
 import { useObserver } from '../lib/location';
 import { useDeviceView } from '../lib/orientation';
+import { SkyBannerAd } from '../components/ads/SkyBannerAd';
+import { AD_PLACEMENTS } from '../lib/ads/placements';
+import { useAds } from '../lib/ads/AdsProvider';
 import { usePro } from '../lib/purchases';
 import { issObject, loadIssTle, makeSatrec } from '../sky/satellite';
 import { SkyCanvas, type SkyOptions } from '../sky/SkyCanvas';
@@ -36,6 +39,7 @@ export default function SkyScreen() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const { isPro, ready, openPaywall, unconfigured, devTogglePro, restore, manageSubscription } = usePro();
+  const { showInterstitial, showRewardedForUnlock } = useAds();
   const { loaded: onboardedLoaded, onboarded } = useOnboarded();
   const { dismissed: paywallDismissed } = usePaywallSession();
   const { observer, source, permission: locPermission } = useObserver();
@@ -218,9 +222,10 @@ export default function SkyScreen() {
     async (action: () => void, source = 'feature') => {
       if (isPro) return action();
       const bought = await openPaywall(source);
-      if (bought) action();
+      if (bought) return action();
+      void showInterstitial(AD_PLACEMENTS.featureGateInterstitial);
     },
-    [isPro, openPaywall],
+    [isPro, openPaywall, showInterstitial],
   );
 
   const showCamera = camera && !!camPermission?.granted;
@@ -322,6 +327,8 @@ export default function SkyScreen() {
           }}
         />
 
+        <SkyBannerAd />
+
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
           <Pill label={live ? 'Live' : 'Drag'} active={live} night={night} onPress={() => setLive((l) => !l)} />
           <Pill label="Camera" active={showCamera} night={night} onPress={toggleCamera} />
@@ -388,6 +395,16 @@ export default function SkyScreen() {
               </View>
             </View>
 
+            {!isPro && (
+              <View style={styles.settingRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.settingLabel}>Rewarded unlock</Text>
+                  <Text style={styles.settingHelp}>Optional ad: unlock Pro sky tools for 24 hours.</Text>
+                </View>
+                <Pill label="Watch ad" onPress={() => void showRewardedForUnlock()} />
+              </View>
+            )}
+
             <View style={styles.settingRow}>
               <Text style={styles.settingLabel}>About</Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -401,7 +418,7 @@ export default function SkyScreen() {
               <View style={styles.settingRow}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.settingLabel}>Developer: Pro {isPro ? 'on' : 'off'}</Text>
-                  <Text style={styles.settingHelp}>RevenueCat key not set. This toggle only exists in development.</Text>
+                  <Text style={styles.settingHelp}>StoreKit not available in this build. This toggle only exists in development.</Text>
                 </View>
                 <Switch value={isPro} onValueChange={devTogglePro} />
               </View>
