@@ -38,8 +38,8 @@ export function logOnboardingComplete(): void {
   logAnalyticsEvent('onboarding_complete');
 }
 
-export function logPaywallShown(source: string): void {
-  logAnalyticsEvent('paywall_shown', { source });
+export function logPaywallShown(source: string, loadMs?: number): void {
+  logAnalyticsEvent('paywall_shown', loadMs != null ? { source, load_ms: Math.round(loadMs) } : { source });
 }
 
 export function logPurchaseStarted(productId: string): void {

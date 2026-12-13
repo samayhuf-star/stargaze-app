@@ -3,9 +3,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Alert, Modal, Platform } from 'react-native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { PaywallScreen } from '../components/Paywall';
-import { logPaywallShown, logPurchaseCompleted, logPurchaseStarted } from './analytics';
+import { logPurchaseCompleted, logPurchaseStarted } from './analytics';
 import { notePaywallShown, notePurchasePrompt, rewardedUnlockActive } from './ads/caps';
 import { catalogToRawPackages, defaultEligibility } from './iap-mapping';
+import {
+  getCatalogPackagesSync,
+  hydrateCatalogCache,
+  setCatalogPackages,
+} from './iap-catalog-cache';
 import { IN_APP_SKUS, PRODUCT_IDS, SUBSCRIPTION_SKUS } from './products';
 import type { Eligibility, OfferStatus, RawPackage } from './paywall';
 
@@ -24,7 +29,6 @@ type OfferController = {
 type ProContextValue = {
   isPro: boolean;
   ready: boolean;
-  /** Web and other platforms without a native store. */
   unconfigured: boolean;
   openPaywall: (source?: string) => Promise<boolean>;
   restore: () => Promise<void>;
@@ -44,16 +48,16 @@ function ProProviderInner({ children }: { children: ReactNode }) {
   const unconfigured = Platform.OS === 'web';
   const [storePro, setStorePro] = useState(false);
   const [rewardPro, setRewardPro] = useState(false);
-  const [ready, setReady] = useState(unconfigured);
+  /** Do not block paywall route on ownership or catalog fetch. */
+  const [ready] = useState(true);
   const [paywallOpen, setPaywallOpen] = useState(false);
-  const [offerStatus, setOfferStatus] = useState<OfferStatus>('loading');
-  const [eligibility, setEligibility] = useState<Record<string, Eligibility>>(() =>
-    defaultEligibility(SUBSCRIPTION_SKUS),
-  );
+  const [catalogTick, setCatalogTick] = useState(0);
+  const [eligibility] = useState<Record<string, Eligibility>>(() => defaultEligibility(SUBSCRIPTION_SKUS));
   const [busy, setBusy] = useState(false);
   const paywallDone = useRef<((bought: boolean) => void) | null>(null);
-  const paywallSource = useRef('unknown');
+  const [paywallAnalyticsSource, setPaywallAnalyticsSource] = useState('unknown');
   const [devPro, setDevPro] = useState(false);
+  const fetchInFlight = useRef(false);
 
   const refreshOwnership = useCallback(async () => {
     if (unconfigured) return;
@@ -90,7 +94,6 @@ function ProProviderInner({ children }: { children: ReactNode }) {
     },
     onError: (error) => {
       console.warn('IAP error', error);
-      setOfferStatus('unavailable');
     },
   });
 
@@ -101,19 +104,25 @@ function ProProviderInner({ children }: { children: ReactNode }) {
     paywallDone.current = null;
   }, []);
 
-  const loadCatalog = useCallback(async () => {
-    if (unconfigured || !connected) return;
-    setOfferStatus('loading');
+  const refreshCatalog = useCallback(async (): Promise<RawPackage[]> => {
+    if (unconfigured || !connected) return getCatalogPackagesSync();
+    if (fetchInFlight.current) return getCatalogPackagesSync();
+    fetchInFlight.current = true;
     try {
       await fetchProducts({ skus: [...SUBSCRIPTION_SKUS], type: 'subs' });
       await fetchProducts({ skus: [...IN_APP_SKUS], type: 'in-app' });
-      setEligibility(defaultEligibility(SUBSCRIPTION_SKUS));
       const mapped = catalogToRawPackages(subscriptions, products);
-      setOfferStatus(mapped.length > 0 ? 'ready' : 'unavailable');
+      if (mapped.length > 0) {
+        setCatalogPackages(mapped);
+        setCatalogTick((t) => t + 1);
+        return mapped;
+      }
     } catch (e) {
       console.warn('Product fetch failed', e);
-      setOfferStatus('unavailable');
+    } finally {
+      fetchInFlight.current = false;
     }
+    return getCatalogPackagesSync();
   }, [unconfigured, connected, fetchProducts, subscriptions, products]);
 
   const syncStorePro = useCallback(async (): Promise<boolean> => {
@@ -128,28 +137,33 @@ function ProProviderInner({ children }: { children: ReactNode }) {
   }, [hasActiveSubscriptions, refreshOwnership]);
 
   useEffect(() => {
-    if (unconfigured) return;
-    if (!connected) return;
-    let active = true;
-    (async () => {
-      try {
-        await syncStorePro();
-      } catch (e) {
-        console.warn('Ownership check failed', e);
-      } finally {
-        if (active) setReady(true);
-      }
-      await loadCatalog();
-    })();
-    return () => {
-      active = false;
-    };
-  }, [unconfigured, connected, syncStorePro, loadCatalog]);
+    void hydrateCatalogCache().then((rows) => {
+      if (rows?.length) queueMicrotask(() => setCatalogTick((t) => t + 1));
+    });
+  }, []);
 
-  const rawPackages = useMemo(() => {
-    if (unconfigured || !connected) return [] as RawPackage[];
-    return catalogToRawPackages(subscriptions, products);
-  }, [subscriptions, products, connected, unconfigured]);
+  useEffect(() => {
+    if (unconfigured) return;
+    const mapped = catalogToRawPackages(subscriptions, products);
+    if (mapped.length === 0) return;
+    queueMicrotask(() => {
+      setCatalogPackages(mapped);
+      setCatalogTick((t) => t + 1);
+    });
+  }, [subscriptions, products, unconfigured]);
+
+  useEffect(() => {
+    if (unconfigured || !connected) return;
+    queueMicrotask(() => {
+      void syncStorePro();
+      void refreshCatalog();
+    });
+  }, [unconfigured, connected, syncStorePro, refreshCatalog]);
+
+  const displayPackages = useMemo(() => {
+    void catalogTick;
+    return getCatalogPackagesSync();
+  }, [catalogTick]);
 
   const openPaywall = useCallback(
     async (source = 'unknown') => {
@@ -157,18 +171,16 @@ function ProProviderInner({ children }: { children: ReactNode }) {
         Alert.alert('Purchases not available', 'In-app purchases require an iOS or Android development build.');
         return false;
       }
-      paywallSource.current = source;
+      setPaywallAnalyticsSource(source);
       notePaywallShown();
-      logPaywallShown(source);
-      setOfferStatus('loading');
-      void loadCatalog();
+      if (connected) void refreshCatalog();
       paywallDone.current?.(false);
       return new Promise<boolean>((resolve) => {
         paywallDone.current = resolve;
         setPaywallOpen(true);
       });
     },
-    [unconfigured, loadCatalog],
+    [unconfigured, connected, refreshCatalog],
   );
 
   const purchasePlan = useCallback(
@@ -178,6 +190,7 @@ function ProProviderInner({ children }: { children: ReactNode }) {
       notePurchasePrompt();
       logPurchaseStarted(productIdentifier);
       try {
+        if (!connected) await refreshCatalog();
         const isSub = (SUBSCRIPTION_SKUS as readonly string[]).includes(productIdentifier);
         if (isSub) {
           await requestPurchase({
@@ -201,7 +214,7 @@ function ProProviderInner({ children }: { children: ReactNode }) {
         setBusy(false);
       }
     },
-    [unconfigured, requestPurchase],
+    [unconfigured, connected, requestPurchase, refreshCatalog],
   );
 
   const restore = useCallback(async () => {
@@ -244,8 +257,8 @@ function ProProviderInner({ children }: { children: ReactNode }) {
 
   const offer = useMemo<OfferController>(
     () => ({
-      packages: rawPackages,
-      status: offerStatus === 'loading' && rawPackages.length > 0 ? 'ready' : offerStatus,
+      packages: displayPackages,
+      status: 'ready',
       eligibility,
       busy,
       purchase: (productIdentifier: string) => {
@@ -255,10 +268,10 @@ function ProProviderInner({ children }: { children: ReactNode }) {
         void restoreFromPaywall();
       },
       retry: () => {
-        void loadCatalog();
+        void refreshCatalog();
       },
     }),
-    [rawPackages, offerStatus, eligibility, busy, purchasePlan, restoreFromPaywall, loadCatalog],
+    [displayPackages, eligibility, busy, purchasePlan, restoreFromPaywall, refreshCatalog],
   );
 
   const isPro = unconfigured ? devPro : storePro || rewardPro;
@@ -290,14 +303,21 @@ function ProProviderInner({ children }: { children: ReactNode }) {
         <SafeAreaProvider initialMetrics={initialWindowMetrics}>
           {paywallOpen ? (
             <PaywallScreen
-              packages={offer.packages}
-              status={offer.status}
-              eligibility={offer.eligibility}
-              busy={offer.busy}
-              onPurchase={offer.purchase}
-              onRestore={offer.restore}
-              onRetry={offer.retry}
+              packages={displayPackages}
+              status="ready"
+              eligibility={eligibility}
+              busy={busy}
+              onPurchase={(id) => {
+                void purchasePlan(id);
+              }}
+              onRestore={() => {
+                void restoreFromPaywall();
+              }}
+              onRetry={() => {
+                void refreshCatalog();
+              }}
               onDismiss={() => closePaywall(false)}
+              analyticsSource={paywallAnalyticsSource}
             />
           ) : null}
         </SafeAreaProvider>

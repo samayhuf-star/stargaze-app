@@ -52,6 +52,7 @@
     "typecheck": "tsc --noEmit",
     "test:engine": "tsx scripts/test-engine.ts",
     "test:paywall": "tsx scripts/test-paywall.ts",
+    "test:paywall-instant": "tsx scripts/test-paywall-instant.ts",
     "test:hud": "tsx scripts/test-hud.ts",
     "test:planets": "tsx scripts/test-planets.ts",
     "prepare:data": "node scripts/prepare-data.mjs",

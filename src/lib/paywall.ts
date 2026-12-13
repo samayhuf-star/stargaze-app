@@ -54,7 +54,7 @@ export const FALLBACK_PRICE: Record<StandardKind, string> = {
   lifetime: '$39.99',
 };
 
-const FALLBACK_AMOUNT: Record<StandardKind, number> = {
+export const FALLBACK_AMOUNT: Record<StandardKind, number> = {
   weekly: 2.99,
   monthly: 5.99,
   yearly: 29.99,

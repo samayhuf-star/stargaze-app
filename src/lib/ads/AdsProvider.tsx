@@ -38,7 +38,7 @@ const NO_AD_ROUTES = ['/onboarding', '/paywall'];
 
 export function AdsProvider({ children, isPro, paywallDismissed }: Props) {
   const pathname = usePathname();
-  const [ready, setReady] = useState(Platform.OS === 'web');
+  const [ready] = useState(true);
   const interstitialRef = useRef<InterstitialAd | null>(null);
   const appOpenRef = useRef<AppOpenAd | null>(null);
   const rewardedRef = useRef<RewardedAd | null>(null);
@@ -48,20 +48,18 @@ export function AdsProvider({ children, isPro, paywallDismissed }: Props) {
 
   useEffect(() => {
     if (Platform.OS === 'web') return;
-    let alive = true;
-    (async () => {
+    const bootstrapUnits = peekAdRemoteConfig().units;
+    interstitialRef.current = InterstitialAd.createForAdRequest(bootstrapUnits.interstitial);
+    appOpenRef.current = AppOpenAd.createForAdRequest(bootstrapUnits.appOpen);
+    rewardedRef.current = RewardedAd.createForAdRequest(bootstrapUnits.rewarded);
+    void (async () => {
       await ensureAdConsent();
       await loadAdRemoteConfig();
-      if (!alive) return;
       const { units } = peekAdRemoteConfig();
       interstitialRef.current = InterstitialAd.createForAdRequest(units.interstitial);
       appOpenRef.current = AppOpenAd.createForAdRequest(units.appOpen);
       rewardedRef.current = RewardedAd.createForAdRequest(units.rewarded);
-      setReady(true);
     })();
-    return () => {
-      alive = false;
-    };
   }, []);
 
   const showFullscreen = useCallback(

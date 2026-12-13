@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { logPaywallShown } from '../lib/analytics';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PRIVACY_URL, TERMS_URL } from '../lib/config';
@@ -29,6 +30,7 @@ type Props = {
   /** Dismiss control for the in-app sheet. The post-onboarding gate passes false. */
   dismissible?: boolean;
   onDismiss?: () => void;
+  analyticsSource?: string;
 };
 
 const STARS: { top: `${number}%`; left: `${number}%`; size: number; opacity: number }[] = [
@@ -48,25 +50,47 @@ function tap() {
   Haptics.selectionAsync().catch(() => {});
 }
 
-export function PaywallScreen({ packages, status, eligibility, busy, onPurchase, onRestore, onRetry, onDismiss, dismissible = true }: Props) {
+export function PaywallScreen({
+  packages,
+  status,
+  eligibility,
+  busy,
+  onPurchase,
+  onRestore,
+  onRetry,
+  onDismiss,
+  dismissible = true,
+  analyticsSource = 'unknown',
+}: Props) {
   const insets = useSafeAreaInsets();
   const { height, width } = useWindowDimensions();
   const compact = height < 740 || width < 360;
+  const mountAt = useRef(0);
+  const loggedShown = useRef(false);
+  useEffect(() => {
+    mountAt.current = Date.now();
+  }, []);
   const plans = useMemo(() => buildPlans(packages, status, eligibility), [packages, status, eligibility]);
   const [pickedKey, setPickedKey] = useState<string | null>(null);
   const selected = plans.find((plan) => plan.key === pickedKey) ?? preferredPlan(plans);
   const label = ctaLabel(selected, status);
-  const canBuy = status === 'ready' && !!selected?.purchasable && !!selected.productIdentifier;
-  const enabled = !busy && (status === 'unavailable' || canBuy);
+  const canBuy = !!selected?.purchasable && !!selected.productIdentifier;
+  const enabled = !busy && canBuy;
+
+  useEffect(() => {
+    if (loggedShown.current || plans.length === 0) return;
+    loggedShown.current = true;
+    logPaywallShown(analyticsSource, Date.now() - mountAt.current);
+  }, [analyticsSource, plans.length]);
 
   const onPrimary = () => {
-    if (!enabled) return;
+    if (busy) return;
     tap();
-    if (status === 'unavailable') {
+    if (!selected?.productIdentifier) {
       onRetry();
       return;
     }
-    if (selected?.productIdentifier) onPurchase(selected.productIdentifier);
+    onPurchase(selected.productIdentifier);
   };
 
   const showClose = dismissible && !!onDismiss;
@@ -128,8 +152,6 @@ export function PaywallScreen({ packages, status, eligibility, busy, onPurchase,
           ))}
         </View>
 
-        {status === 'loading' ? <Text style={styles.note}>{COPY.loadingPrices}</Text> : null}
-        {status === 'unavailable' ? <Text style={styles.note}>{COPY.unavailable}</Text> : null}
         <Text style={styles.legal}>{legalCopy(selected)}</Text>
       </ScrollView>
 
