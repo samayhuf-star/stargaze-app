@@ -4,8 +4,7 @@ The app is designed to **no-op** when optional config files or keys are absent (
 
 ## Firebase Analytics & Remote Config
 
-- **iOS:** place `GoogleService-Info.plist` in the project root (referenced by `@react-native-firebase/app`).
-- **Android:** place `google-services.json` in the project root.
+- **iOS / Android:** Firebase config files are committed at `GoogleService-Info.plist` and `google-services.json` (project `krosz-apps`).
 
 Without these files, analytics events (`onboarding_step_N`, `onboarding_complete`, `paywall_shown`, `purchase_started`, `purchase_completed`) are skipped, and AdMob unit IDs fall back to `resolvedDefaultAdUnitIds()` in `src/lib/admob-config.ts`.
 
