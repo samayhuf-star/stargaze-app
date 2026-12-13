@@ -2,7 +2,7 @@
   "expo": {
     "name": "Stargaze",
     "slug": "stargaze",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -79,13 +79,21 @@
           "iosAppId": "ca-app-pub-1744216572388334~8349746692"
         }
       ],
-      "expo-tracking-transparency"
+      "expo-tracking-transparency",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "useFrameworks": "dynamic"
+          }
+        }
+      ]
     ],
     "scheme": "stargaze",
-    "owner": "krosz-ios",
+    "owner": "rizwiz-enterprices",
     "extra": {
       "eas": {
-        "projectId": "0c2d74e9-045e-4171-813e-9912426a9c2c"
+        "projectId": "81213a4f-6512-4243-af34-be009dd5c44e"
       },
       "oneSignalAppId": "d7bf8733-48bd-41bf-996f-4ae27dd5a7bd"
     }
