@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { DEFAULT_AD_CAPS, TEST_AD_UNIT_IDS, type AdFormat } from './admob-config';
+import { DEFAULT_AD_CAPS, resolvedDefaultAdUnitIds, type AdFormat } from './admob-config';
 
 export type AdRemoteConfig = {
   units: Record<AdFormat, string>;
@@ -11,7 +11,7 @@ let cached: AdRemoteConfig | null = null;
 
 function defaults(): AdRemoteConfig {
   return {
-    units: { ...TEST_AD_UNIT_IDS },
+    units: { ...resolvedDefaultAdUnitIds() },
     fullscreenCooldownMs: DEFAULT_AD_CAPS.fullscreenCooldownMs,
     fullscreenSessionCap: DEFAULT_AD_CAPS.fullscreenSessionCap,
   };

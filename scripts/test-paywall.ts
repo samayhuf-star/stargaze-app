@@ -172,7 +172,9 @@ ok('entitlement id is unchanged', purchaseSource.includes("export const PRO_ENTI
 ok('subscription management deep link remains', purchaseSource.includes('deepLinkToSubscriptions'));
 
 ok('analytics events are defined', readFileSync(resolve('src/lib/analytics.ts'), 'utf8').includes('onboarding_complete'));
-ok('admob test file is marked', readFileSync(resolve('src/lib/admob-config.ts'), 'utf8').includes('TEST - replace with real'));
+const admobConfig = readFileSync(resolve('src/lib/admob-config.ts'), 'utf8');
+ok('admob ios production banner unit', admobConfig.includes('4218929991'));
+ok('admob keeps google test ids for dev', admobConfig.includes('GOOGLE_TEST_AD_UNIT_IDS'));
 
 ok('marketing version is 1.2.0', app.expo.version === '1.2.0');
 ok('eas project id unchanged', app.expo.extra.eas.projectId === '0c2d74e9-045e-4171-813e-9912426a9c2c');

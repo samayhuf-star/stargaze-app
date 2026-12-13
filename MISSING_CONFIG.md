@@ -7,11 +7,15 @@ The app is designed to **no-op** when optional config files or keys are absent (
 - **iOS:** place `GoogleService-Info.plist` in the project root (referenced by `@react-native-firebase/app`).
 - **Android:** place `google-services.json` in the project root.
 
-Without these files, analytics events (`onboarding_step_N`, `onboarding_complete`, `paywall_shown`, `purchase_started`, `purchase_completed`) are skipped, and AdMob unit IDs fall back to `src/lib/admob-config.ts` test IDs.
+Without these files, analytics events (`onboarding_step_N`, `onboarding_complete`, `paywall_shown`, `purchase_started`, `purchase_completed`) are skipped, and AdMob unit IDs fall back to `resolvedDefaultAdUnitIds()` in `src/lib/admob-config.ts`.
 
-## AdMob production units
+## AdMob
 
-Replace test unit IDs in `src/lib/admob-config.ts` (marked **TEST - replace with real**) or override via Remote Config keys documented in that file. Publisher ID: `pub-1744216572388334`.
+- **iOS app ID:** `ca-app-pub-1744216572388334~8349746692` (in `app.json` → `react-native-google-mobile-ads` plugin).
+- **iOS production units:** defined in `IOS_PRODUCTION_AD_UNIT_IDS` in `src/lib/admob-config.ts` (banner, interstitial, rewarded, native, app-open).
+- **`__DEV__`:** always uses Google sample test unit IDs.
+- **Remote Config:** optional per-unit overrides via keys in `src/lib/admob-config.ts`.
+- **Android:** `app.json` still uses the **Google test app ID** (`ca-app-pub-3940256099942544~3347511713`). Runtime ad requests on Android also default to Google test unit IDs until you add Play production units and update `app.json` / `admob-config.ts`.
 
 ## OneSignal journeys
 

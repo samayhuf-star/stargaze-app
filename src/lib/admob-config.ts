@@ -1,6 +1,7 @@
+import { Platform } from 'react-native';
+
 /**
- * TEST - replace with real AdMob unit IDs before production release.
- * Publisher: pub-1744216572388334
+ * iOS production AdMob (Stargaze). Android app.json + runtime defaults stay on Google test IDs until Play units exist.
  *
  * Remote Config keys (optional overrides): admob_banner_id, admob_interstitial_id,
  * admob_rewarded_id, admob_native_id, admob_app_open_id,
@@ -8,7 +9,12 @@
  */
 export const ADMOB_PUBLISHER_ID = 'pub-1744216572388334';
 
-export const TEST_AD_UNIT_IDS = {
+export const ADMOB_IOS_APP_ID = 'ca-app-pub-1744216572388334~8349746692';
+
+const IOS_UNIT_PREFIX = 'ca-app-pub-1744216572388334';
+
+/** Google sample units — __DEV__ on all platforms and Android release builds. */
+export const GOOGLE_TEST_AD_UNIT_IDS = {
   banner: 'ca-app-pub-3940256099942544/6300978111',
   interstitial: 'ca-app-pub-3940256099942544/1033173712',
   rewarded: 'ca-app-pub-3940256099942544/5224354917',
@@ -16,9 +22,29 @@ export const TEST_AD_UNIT_IDS = {
   appOpen: 'ca-app-pub-3940256099942544/3419835294',
 } as const;
 
-export type AdFormat = keyof typeof TEST_AD_UNIT_IDS;
+/** Stargaze iOS production ad units (release builds only). */
+export const IOS_PRODUCTION_AD_UNIT_IDS = {
+  banner: `${IOS_UNIT_PREFIX}/4218929991`,
+  interstitial: `${IOS_UNIT_PREFIX}/9279684984`,
+  rewarded: `${IOS_UNIT_PREFIX}/5433753405`,
+  native: `${IOS_UNIT_PREFIX}/3616294763`,
+  appOpen: `${IOS_UNIT_PREFIX}/5952628153`,
+} as const;
+
+/** @deprecated Use GOOGLE_TEST_AD_UNIT_IDS */
+export const TEST_AD_UNIT_IDS = GOOGLE_TEST_AD_UNIT_IDS;
+
+export type AdFormat = keyof typeof GOOGLE_TEST_AD_UNIT_IDS;
 
 export const DEFAULT_AD_CAPS = {
   fullscreenCooldownMs: 3 * 60 * 1000,
   fullscreenSessionCap: 3,
 } as const;
+
+/** Baseline units before Remote Config; respects __DEV__ and platform. */
+export function resolvedDefaultAdUnitIds(): Record<AdFormat, string> {
+  if (__DEV__) return { ...GOOGLE_TEST_AD_UNIT_IDS };
+  if (Platform.OS === 'android') return { ...GOOGLE_TEST_AD_UNIT_IDS };
+  if (Platform.OS === 'ios') return { ...IOS_PRODUCTION_AD_UNIT_IDS };
+  return { ...GOOGLE_TEST_AD_UNIT_IDS };
+}
