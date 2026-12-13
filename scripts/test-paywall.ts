@@ -174,6 +174,7 @@ ok('subscription management deep link remains', purchaseSource.includes('deepLin
 ok('analytics events are defined', readFileSync(resolve('src/lib/analytics.ts'), 'utf8').includes('onboarding_complete'));
 const admobConfig = readFileSync(resolve('src/lib/admob-config.ts'), 'utf8');
 ok('admob ios production banner unit', admobConfig.includes('4218929991'));
+ok('admob android production banner unit', admobConfig.includes('9942261478'));
 ok('admob keeps google test ids for dev', admobConfig.includes('GOOGLE_TEST_AD_UNIT_IDS'));
 
 ok('marketing version is 1.2.0', app.expo.version === '1.2.0');

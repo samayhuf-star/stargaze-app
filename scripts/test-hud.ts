@@ -55,7 +55,14 @@ ok('purchases still loading holds the gate', appGate({ ...ready, purchasesReady:
 ok('post-onboarding paywall can close into the sky', hardPaywall.includes('onDismiss={leave}') && hardPaywall.includes('dismissPaywallForSession') === false && hardPaywall.includes('usePaywallSession'));
 ok('hardware back closes the paywall', hardPaywall.includes('hardwareBackPress') && hardPaywall.includes('leave()'));
 ok('paywall route locks swipe back', layout.includes('name="paywall"') && layout.includes('gestureEnabled: false') && layout.includes('fullScreenGestureEnabled: false'));
-ok('every paywall screen has a close button', paywall.includes('paywall-close') && paywall.includes('×') && paywall.includes('onDismiss'));
+ok(
+  'every paywall screen has a visible Close control',
+  paywall.includes('paywall-close') &&
+    paywall.includes('accessibilityLabel="Close"') &&
+    paywall.includes('closeLabel') &&
+    paywall.includes('minHeight: 44') &&
+    paywall.includes('onDismiss'),
+);
 ok('find sheet avoids the keyboard and keeps taps', find.includes('KeyboardAvoidingView') && find.includes("behavior={Platform.OS === 'ios' ? 'padding' : 'height'}") && find.includes('keyboardShouldPersistTaps="handled"'));
 ok('paywall headline and palette are unchanged', paywallCopy.includes('See the full sky tonight') && paywall.includes('COLORS'));
 ok('purchases use expo-iap', purchases.includes('requestPurchase') && purchases.includes("PRO_ENTITLEMENT = 'pro'"));

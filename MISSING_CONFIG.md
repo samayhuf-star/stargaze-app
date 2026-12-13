@@ -11,11 +11,15 @@ Without these files, analytics events (`onboarding_step_N`, `onboarding_complete
 
 ## AdMob
 
-- **iOS app ID:** `ca-app-pub-1744216572388334~8349746692` (in `app.json` → `react-native-google-mobile-ads` plugin).
-- **iOS production units:** defined in `IOS_PRODUCTION_AD_UNIT_IDS` in `src/lib/admob-config.ts` (banner, interstitial, rewarded, native, app-open).
-- **`__DEV__`:** always uses Google sample test unit IDs.
-- **Remote Config:** optional per-unit overrides via keys in `src/lib/admob-config.ts`.
-- **Android:** `app.json` still uses the **Google test app ID** (`ca-app-pub-3940256099942544~3347511713`). Runtime ad requests on Android also default to Google test unit IDs until you add Play production units and update `app.json` / `admob-config.ts`.
+Production app and unit IDs live in `app.json` (plugin) and `src/lib/admob-config.ts`:
+
+| Platform | App ID | Units |
+|----------|--------|--------|
+| **iOS** | `ca-app-pub-1744216572388334~8349746692` | `IOS_PRODUCTION_AD_UNIT_IDS` |
+| **Android** | `ca-app-pub-1744216572388334~2550856614` | `ANDROID_PRODUCTION_AD_UNIT_IDS` |
+
+- **`__DEV__`:** always uses **Google sample test** unit IDs (never production units in development).
+- **Remote Config:** optional per-unit overrides via keys documented in `admob-config.ts`.
 
 ## OneSignal journeys
 

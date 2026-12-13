@@ -69,22 +69,29 @@ export function PaywallScreen({ packages, status, eligibility, busy, onPurchase,
     if (selected?.productIdentifier) onPurchase(selected.productIdentifier);
   };
 
+  const showClose = dismissible && !!onDismiss;
+
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top, 12) }]} testID="paywall-screen">
+      {showClose ? (
+        <Pressable
+          testID="paywall-close"
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          hitSlop={8}
+          onPress={() => {
+            tap();
+            onDismiss?.();
+          }}
+          style={[styles.close, { top: Math.max(insets.top, 8) }]}
+        >
+          <Text style={styles.closeMark} accessibilityElementsHidden importantForAccessibility="no">
+            ×
+          </Text>
+          <Text style={styles.closeLabel}>Close</Text>
+        </Pressable>
+      ) : null}
       <StarField />
-      <Pressable
-        testID="paywall-close"
-        accessibilityRole="button"
-        accessibilityLabel="Close"
-        hitSlop={10}
-        onPress={() => {
-          tap();
-          onDismiss?.();
-        }}
-        style={[styles.close, { top: Math.max(insets.top, 12) }]}
-      >
-        <Text style={styles.closeMark}>×</Text>
-      </Pressable>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingTop: 28, paddingBottom: compact ? 8 : 16 }]}
@@ -223,16 +230,22 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#03050d' },
   close: {
     position: 'absolute',
-    right: 16,
-    zIndex: 3,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    right: 12,
+    zIndex: 10,
+    minWidth: 44,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    gap: 4,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: 'rgba(245,248,255,0.35)',
+    backgroundColor: 'rgba(10,15,31,0.92)',
   },
-  closeMark: { color: COLORS.text, fontSize: 28, lineHeight: 32, fontWeight: '400' },
+  closeMark: { color: COLORS.text, fontSize: 22, lineHeight: 24, fontWeight: '600' },
+  closeLabel: { color: COLORS.text, fontSize: 15, fontWeight: '800', letterSpacing: 0.2 },
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: 20, gap: 12 },
   eyebrow: { color: COLORS.accent, fontSize: 12, fontWeight: '800', letterSpacing: 1.4, textTransform: 'uppercase', marginTop: 6 },
