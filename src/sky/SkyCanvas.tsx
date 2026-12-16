@@ -1,6 +1,7 @@
 import { memo, useMemo } from 'react';
 import { GestureResponderEvent, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
+import { galacticPlane } from './milkyway';
 import rawData from '../data/sky-data.json';
 import { bvColor, computeConstellationPoint, computeDsos, computeSolarSystem, computeStars, gastDegrees, starRadius, toVec } from './engine';
 import { makeProjector } from './projection';
@@ -60,9 +61,10 @@ function SkyCanvasImpl({ width, height, view, date, observer, options, selectedI
       center: computeConstellationPoint(c.center[0], c.center[1], gast, years, observer),
       segs: c.segs.map((seg) => seg.map(([ra, dec]) => computeConstellationPoint(ra, dec, gast, years, observer))),
     }));
+    const milky = galacticPlane().map(([ra, dec]) => computeConstellationPoint(ra, dec, gast, years, observer));
     const bodies = computeSolarSystem(d, observer);
     const dsos = computeDsos(sky, d, observer);
-    return { stars, lines, bodies, dsos };
+    return { stars, lines, bodies, dsos, milky };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [minuteKey, latKey, lonKey]);
 
@@ -85,13 +87,14 @@ function SkyCanvasImpl({ width, height, view, date, observer, options, selectedI
     if (!p || p.x < -20 || p.x > width + 20 || p.y < -20 || p.y > height + 20) continue;
     const name = s[4] >= 0 ? sky.names[s[4]] : '';
     const r = starRadius(s[2]);
-    starNodes.push(<Circle key={sp.idx} cx={p.x} cy={p.y} r={r} fill={starColor(s[3])} opacity={Math.min(1, 0.55 + (6 - s[2]) * 0.1)} />);
+    if (s[2] < 2.5) starNodes.push(<Circle key={`g${sp.idx}`} cx={p.x} cy={p.y} r={r * 2.6} fill={starColor(s[3])} opacity={0.14} />);
+    starNodes.push(<Circle key={sp.idx} cx={p.x} cy={p.y} r={r * 1.15} fill={starColor(s[3])} opacity={Math.min(1, 0.7 + (6 - s[2]) * 0.1)} />);
     if (name) {
       const obj: SkyObject = { kind: 'star', id: `star-${sp.idx}`, name, mag: s[2], alt: sp.alt, az: sp.az, v: sp.v, color: bvColor(s[3]) };
       hit.push({ obj, x: p.x, y: p.y });
       if (options.showLabels && s[2] < labelMag) {
         labelNodes.push(
-          <SvgText key={`l${sp.idx}`} x={p.x + r + 4} y={p.y + 3} fontSize={11} fill={night ? NIGHT_RED.label : NV.label}>
+          <SvgText key={`l${sp.idx}`} x={p.x + r + 4} y={p.y + 3} fontSize={13} fontWeight="600" fill={night ? NIGHT_RED.label : NV.label}>
             {name}
           </SvgText>,
         );
@@ -120,7 +123,7 @@ function SkyCanvasImpl({ width, height, view, date, observer, options, selectedI
         const p = proj.project(c.center);
         if (p && p.x > 10 && p.x < width - 10 && p.y > 10 && p.y < height - 10) {
           constLabels.push(
-            <SvgText key={c.id} x={p.x} y={p.y} fontSize={10} fill={night ? NIGHT_RED.line : NV.constLabel} textAnchor="middle">
+            <SvgText key={c.id} x={p.x} y={p.y} fontSize={12} fontWeight="700" fill={night ? NIGHT_RED.line : NV.constLabel} textAnchor="middle">
               {c.name.toUpperCase()}
             </SvgText>,
           );
@@ -128,6 +131,22 @@ function SkyCanvasImpl({ width, height, view, date, observer, options, selectedI
       }
     }
   }
+
+  // Milky Way: a few wide, faint strokes along the galactic plane
+  let milkyPath = '';
+  {
+    let mp = false;
+    for (const v of state.milky) {
+      const p = proj.project(v);
+      if (!p || Math.abs(p.x) > width * 3 || Math.abs(p.y) > height * 3) {
+        mp = false;
+        continue;
+      }
+      milkyPath += `${mp ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
+      mp = true;
+    }
+  }
+  const milkyColor = night ? 'rgba(255,90,76,0.06)' : 'rgba(190,215,255,0.07)';
 
   // Sun, Moon, planets
   const bodyNodes: React.ReactNode[] = [];
@@ -140,7 +159,7 @@ function SkyCanvasImpl({ width, height, view, date, observer, options, selectedI
       <G key={b.id}>
         {b.kind === 'sun' && <Circle cx={p.x} cy={p.y} r={r * 2.2} fill={color} opacity={0.18} />}
         <Circle cx={p.x} cy={p.y} r={r} fill={color} />
-        <SvgText x={p.x + r + 5} y={p.y + 4} fontSize={12} fontWeight="600" fill={night ? NIGHT_RED.label : '#ffffff'}>
+        <SvgText x={p.x + r + 5} y={p.y + 4} fontSize={14} fontWeight="700" fill={night ? NIGHT_RED.label : '#ffffff'}>
           {b.name}
         </SvgText>
       </G>,
@@ -232,8 +251,15 @@ function SkyCanvasImpl({ width, height, view, date, observer, options, selectedI
     <Pressable style={StyleSheet.absoluteFill} onPress={onPress}>
       <View style={[StyleSheet.absoluteFill, { backgroundColor: options.opaque ? skyColor(sunAlt, night) : 'transparent' }]} pointerEvents="none">
         <Svg width={width} height={height}>
+          {milkyPath ? (
+            <>
+              <Path d={milkyPath} stroke={milkyColor} strokeWidth={Math.max(60, 3600 / view.fov)} strokeLinecap="round" fill="none" />
+              <Path d={milkyPath} stroke={milkyColor} strokeWidth={Math.max(30, 1800 / view.fov)} strokeLinecap="round" fill="none" />
+              <Path d={milkyPath} stroke={milkyColor} strokeWidth={Math.max(12, 700 / view.fov)} strokeLinecap="round" fill="none" />
+            </>
+          ) : null}
           <Path d={horizon} stroke={night ? NIGHT_RED.horizon : NV.horizon} strokeWidth={1.2} fill="none" />
-          <Path d={linePath} stroke={night ? NIGHT_RED.line : NV.line} strokeWidth={1} fill="none" />
+          <Path d={linePath} stroke={night ? NIGHT_RED.line : NV.line} strokeWidth={1.4} fill="none" />
           {starNodes}
           {dsoNodes}
           {bodyNodes}
