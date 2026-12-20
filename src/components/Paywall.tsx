@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { logPaywallShown } from '../lib/analytics';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PRIVACY_URL, TERMS_URL } from '../lib/config';
 import {
@@ -18,6 +18,7 @@ import {
   type RawPackage,
 } from '../lib/paywall';
 import { COLORS } from '../sky/theme';
+import { storeText } from '../lib/androidBilling';
 
 type Props = {
   packages: readonly RawPackage[];
@@ -125,7 +126,7 @@ export function PaywallScreen({
         <Text style={[styles.headline, compact && styles.headlineCompact]} accessibilityRole="header">
           {COPY.headline}
         </Text>
-        <Text style={styles.subhead}>{COPY.subhead}</Text>
+        <Text style={styles.subhead}>{Platform.OS === 'android' ? 'Remove all ads and unlock the full sky.' : COPY.subhead}</Text>
 
         <View style={styles.benefitCard}>
           {BENEFITS.map((benefit, index) => (
@@ -152,11 +153,11 @@ export function PaywallScreen({
           ))}
         </View>
 
-        <Text style={styles.legal}>{legalCopy(selected)}</Text>
+        <Text style={styles.legal}>{storeText(legalCopy(selected), Platform.OS)}</Text>
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 10) + 8 }]}>
-        <Text style={styles.reassure}>{reassurance(selected, status)}</Text>
+        <Text style={styles.reassure}>{storeText(reassurance(selected, status), Platform.OS)}</Text>
         <Pressable
           testID="paywall-cta"
           accessibilityRole="button"

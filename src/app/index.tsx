@@ -38,7 +38,7 @@ export default function SkyScreen() {
   useKeepAwake();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const { hasAllFeatures, ready, openPaywall, unconfigured, devTogglePro, restore, manageSubscription } = usePro();
+  const { isPro, hasAllFeatures, ready, openPaywall, unconfigured, devTogglePro, restore, manageSubscription } = usePro();
   const { showInterstitial, showRewardedForUnlock } = useAds();
   const { loaded: onboardedLoaded, onboarded } = useOnboarded();
   const { dismissed: paywallDismissed } = usePaywallSession();
@@ -248,7 +248,7 @@ export default function SkyScreen() {
     onboardedLoaded,
     purchasesReady: ready,
     onboarded,
-    isPro: hasAllFeatures,
+    isPro,
     purchasesConfigured: !unconfigured,
     paywallDismissed,
   });
@@ -290,6 +290,7 @@ export default function SkyScreen() {
           </View>
           <View style={styles.topRight}>
             {!hasAllFeatures && <Pill label="PRO" onPress={() => openPaywall('pro_pill')} active night={night} />}
+            {ANDROID_FREE_WITH_ADS && !isPro && <Pill label="Remove ads" onPress={() => openPaywall('remove_ads')} active night={night} />}
             <Pill label="⚙︎" onPress={() => setSettingsOpen(true)} night={night} />
           </View>
         </View>
@@ -384,18 +385,21 @@ export default function SkyScreen() {
               />
             </View>
 
-            {!ANDROID_FREE_WITH_ADS && (
             <View style={styles.settingRow}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.settingLabel}>Subscription</Text>
-                <Text style={styles.settingHelp}>{hasAllFeatures ? 'Stargaze Pro is active' : 'Free plan'}</Text>
+                <Text style={styles.settingHelp}>
+                  {ANDROID_FREE_WITH_ADS
+                    ? (isPro ? 'Stargaze Pro is active. Ads are off.' : 'Free with ads. Any Pro plan removes all ads.')
+                    : (hasAllFeatures ? 'Stargaze Pro is active' : 'Free plan')}
+                </Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 8 }}>
+                {ANDROID_FREE_WITH_ADS && !isPro && <Pill label="Remove ads" onPress={() => openPaywall('settings_remove_ads')} />}
                 <Pill label="Restore" onPress={restore} />
                 <Pill label="Manage" onPress={manageSubscription} />
               </View>
             </View>
-            )}
 
             {!hasAllFeatures && (
               <View style={styles.settingRow}>

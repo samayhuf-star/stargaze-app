@@ -18,7 +18,7 @@ const SECTIONS: [string, string][] = [
 // Android is free with ads (AdMob); iOS copy is unchanged.
 const ANDROID_COPY: Record<string, string> = {
   'What Stargaze does with your data': 'Stargaze has no accounts and does not sell personal data. The app is free and supported by ads from Google AdMob, which may use your device advertising ID to show and measure ads. You can reset or opt out of ad personalisation in your Android settings.',
-  Purchases: 'Stargaze is free on Android: all features are unlocked and the app is supported by ads.',
+  Purchases: 'Stargaze is free on Android and supported by ads. Optional Stargaze Pro plans (weekly, monthly, yearly or lifetime) are bought through Google Play and remove all ads.',
 };
 const VISIBLE_SECTIONS: [string, string][] = Platform.OS === 'android' ? SECTIONS.map(([h, b]) => [h, ANDROID_COPY[h] ?? b]) : SECTIONS;
 

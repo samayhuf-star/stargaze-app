@@ -37,7 +37,7 @@ export default function Onboarding() {
   const [experience, setExperience] = useState<ExperienceLevel>('casual');
   const list = useRef<FlatList<(typeof ONBOARDING_STEPS)[number]>>(null);
   const last = index === ONBOARDING_STEPS.length - 1;
-  const { hasAllFeatures, ready, unconfigured } = usePro();
+  const { isPro, ready, unconfigured } = usePro();
   const { complete } = useOnboarded();
   const stepNumber = index + 1;
 
@@ -63,7 +63,7 @@ export default function Onboarding() {
       onboardedLoaded: true,
       purchasesReady: ready,
       onboarded: true,
-      isPro: hasAllFeatures,
+      isPro,
       purchasesConfigured: !unconfigured,
       paywallDismissed: false,
     });

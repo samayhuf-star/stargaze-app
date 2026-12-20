@@ -12,13 +12,16 @@ import {
   setCatalogPackages,
 } from './iap-catalog-cache';
 import { IN_APP_SKUS, PRODUCT_IDS, SUBSCRIPTION_SKUS } from './products';
+import { pickOfferToken } from './androidBilling';
 import type { Eligibility, OfferStatus, RawPackage } from './paywall';
 
 export const PRO_ENTITLEMENT = 'pro';
 
 /**
- * Android is free with ads: every Pro feature is unlocked and no purchase UI is shown. iOS is unchanged (paywall + subscriptions).
- * isPro stays the real store entitlement; hasAllFeatures is what feature gates read. They are separate so unlocking features never turns ads off.
+ * Android is FREE with AdMob ads by default: every Pro feature is unlocked and the optional Pro plans
+ * (Weekly / Monthly / Yearly / Lifetime) remove ALL ads as soon as one is bought. iOS is unchanged (paywall + subscriptions).
+ * isPro is the real store entitlement and drives ads (AdsProvider, Remove ads button, first-launch paywall);
+ * hasAllFeatures is what feature gates read. They are separate so unlocking features never turns ads off.
  */
 export const ANDROID_FREE_WITH_ADS = Platform.OS === 'android';
 
@@ -84,6 +87,12 @@ function ProProviderInner({ children }: { children: ReactNode }) {
     hasActiveSubscriptions,
   } = useIAP({
     onPurchaseSuccess: async (purchase) => {
+      // Play "pending" purchases (delayed payment methods) are not entitled yet.
+      if (purchase.purchaseState === 'pending') {
+        setBusy(false);
+        Alert.alert('Payment pending', 'Your payment is still being processed. Stargaze Pro unlocks automatically when it completes.');
+        return;
+      }
       try {
         await finishTransaction({ purchase, isConsumable: false });
       } catch (e) {
@@ -201,11 +210,24 @@ function ProProviderInner({ children }: { children: ReactNode }) {
         if (!connected) await refreshCatalog();
         const isSub = (SUBSCRIPTION_SKUS as readonly string[]).includes(productIdentifier);
         if (isSub) {
+          // Google Play needs an offerToken to buy a subscription base plan.
+          let google: { skus: string[]; subscriptionOffers?: { sku: string; offerToken: string }[] } = { skus: [productIdentifier] };
+          if (Platform.OS === 'android') {
+            const row = subscriptions.find((s) => s.id === productIdentifier) as { subscriptionOffers?: Parameters<typeof pickOfferToken>[0] } | undefined;
+            const offerToken = pickOfferToken(row?.subscriptionOffers);
+            if (!offerToken) {
+              Alert.alert('Purchase not available', 'Google Play has not returned this plan yet. Please try again in a moment.');
+              void refreshCatalog();
+              setBusy(false);
+              return;
+            }
+            google = { skus: [productIdentifier], subscriptionOffers: [{ sku: productIdentifier, offerToken }] };
+          }
           await requestPurchase({
             type: 'subs',
             request: {
               apple: { sku: productIdentifier },
-              google: { skus: [productIdentifier] },
+              google,
             },
           });
         } else {
@@ -222,7 +244,7 @@ function ProProviderInner({ children }: { children: ReactNode }) {
         setBusy(false);
       }
     },
-    [unconfigured, connected, requestPurchase, refreshCatalog],
+    [unconfigured, connected, requestPurchase, refreshCatalog, subscriptions],
   );
 
   const restore = useCallback(async () => {
