@@ -21,7 +21,7 @@ import { useDeviceView } from '../lib/orientation';
 import { SkyBannerAd } from '../components/ads/SkyBannerAd';
 import { AD_PLACEMENTS } from '../lib/ads/placements';
 import { useAds } from '../lib/ads/AdsProvider';
-import { usePro } from '../lib/purchases';
+import { ANDROID_FREE_WITH_ADS, usePro } from '../lib/purchases';
 import { issObject, loadIssTle, makeSatrec } from '../sky/satellite';
 import { SkyCanvas, type SkyOptions } from '../sky/SkyCanvas';
 import { buildCatalog, computeAlign, guideTo, locateEntry, pickAlignTarget, type SearchEntry } from '../sky/align';
@@ -38,7 +38,7 @@ export default function SkyScreen() {
   useKeepAwake();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const { isPro, ready, openPaywall, unconfigured, devTogglePro, restore, manageSubscription } = usePro();
+  const { hasAllFeatures, ready, openPaywall, unconfigured, devTogglePro, restore, manageSubscription } = usePro();
   const { showInterstitial, showRewardedForUnlock } = useAds();
   const { loaded: onboardedLoaded, onboarded } = useOnboarded();
   const { dismissed: paywallDismissed } = usePaywallSession();
@@ -220,20 +220,20 @@ export default function SkyScreen() {
 
   const requirePro = useCallback(
     async (action: () => void, source = 'feature') => {
-      if (isPro) return action();
+      if (hasAllFeatures) return action();
       const bought = await openPaywall(source);
       if (bought) return action();
       void showInterstitial(AD_PLACEMENTS.featureGateInterstitial);
     },
-    [isPro, openPaywall, showInterstitial],
+    [hasAllFeatures, openPaywall, showInterstitial],
   );
 
   const showCamera = camera && !!camPermission?.granted;
   const options: SkyOptions = {
-    magLimit: isPro ? PRO_MAG : FREE_MAG,
+    magLimit: hasAllFeatures ? PRO_MAG : FREE_MAG,
     showConstellations: lines,
     showLabels: labels,
-    showDsos: isPro && dsos,
+    showDsos: hasAllFeatures && dsos,
     night,
     opaque: !showCamera,
   };
@@ -248,7 +248,7 @@ export default function SkyScreen() {
     onboardedLoaded,
     purchasesReady: ready,
     onboarded,
-    isPro,
+    isPro: hasAllFeatures,
     purchasesConfigured: !unconfigured,
     paywallDismissed,
   });
@@ -289,7 +289,7 @@ export default function SkyScreen() {
             </Text>
           </View>
           <View style={styles.topRight}>
-            {!isPro && <Pill label="PRO" onPress={() => openPaywall('pro_pill')} active night={night} />}
+            {!hasAllFeatures && <Pill label="PRO" onPress={() => openPaywall('pro_pill')} active night={night} />}
             <Pill label="⚙︎" onPress={() => setSettingsOpen(true)} night={night} />
           </View>
         </View>
@@ -318,9 +318,9 @@ export default function SkyScreen() {
           minimumTrackTintColor={accent}
           maximumTrackTintColor="rgba(255,255,255,0.25)"
           thumbTintColor={accent}
-          onValueChange={(v) => setOffsetMin(isPro ? v : Math.max(-FREE_TIME_LIMIT_MIN, Math.min(FREE_TIME_LIMIT_MIN, v)))}
+          onValueChange={(v) => setOffsetMin(hasAllFeatures ? v : Math.max(-FREE_TIME_LIMIT_MIN, Math.min(FREE_TIME_LIMIT_MIN, v)))}
           onSlidingComplete={async (v) => {
-            if (!isPro && Math.abs(v) > FREE_TIME_LIMIT_MIN) {
+            if (!hasAllFeatures && Math.abs(v) > FREE_TIME_LIMIT_MIN) {
               setOffsetMin(Math.sign(v) * FREE_TIME_LIMIT_MIN);
               await openPaywall('time_travel');
             }
@@ -337,9 +337,9 @@ export default function SkyScreen() {
           <Pill label="Lines" active={lines} night={night} onPress={() => setLines((v) => !v)} />
           <Pill label="Names" active={labels} night={night} onPress={() => setLabels((v) => !v)} />
           <Pill label="Night" active={night} night={night} onPress={() => setNight((v) => !v)} />
-          <Pill label="Messier" active={isPro && dsos} night={night} badge={isPro ? undefined : 'PRO'} onPress={() => requirePro(() => setDsos((v) => !v), 'messier')} />
-          <Pill label="ISS" active={issOn} night={night} badge={isPro ? undefined : 'PRO'} onPress={() => requirePro(() => setIssOn((v) => !v), 'iss')} />
-          <Pill label="Tonight" night={night} badge={isPro ? undefined : 'PRO'} onPress={() => requirePro(() => router.push('/tonight'), 'tonight')} />
+          <Pill label="Messier" active={hasAllFeatures && dsos} night={night} badge={hasAllFeatures ? undefined : 'PRO'} onPress={() => requirePro(() => setDsos((v) => !v), 'messier')} />
+          <Pill label="ISS" active={issOn} night={night} badge={hasAllFeatures ? undefined : 'PRO'} onPress={() => requirePro(() => setIssOn((v) => !v), 'iss')} />
+          <Pill label="Tonight" night={night} badge={hasAllFeatures ? undefined : 'PRO'} onPress={() => requirePro(() => router.push('/tonight'), 'tonight')} />
         </ScrollView>
       </View>
 
@@ -384,18 +384,20 @@ export default function SkyScreen() {
               />
             </View>
 
+            {!ANDROID_FREE_WITH_ADS && (
             <View style={styles.settingRow}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.settingLabel}>Subscription</Text>
-                <Text style={styles.settingHelp}>{isPro ? 'Stargaze Pro is active' : 'Free plan'}</Text>
+                <Text style={styles.settingHelp}>{hasAllFeatures ? 'Stargaze Pro is active' : 'Free plan'}</Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <Pill label="Restore" onPress={restore} />
                 <Pill label="Manage" onPress={manageSubscription} />
               </View>
             </View>
+            )}
 
-            {!isPro && (
+            {!hasAllFeatures && (
               <View style={styles.settingRow}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.settingLabel}>Rewarded unlock</Text>
@@ -417,10 +419,10 @@ export default function SkyScreen() {
             {__DEV__ && unconfigured && (
               <View style={styles.settingRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.settingLabel}>Developer: Pro {isPro ? 'on' : 'off'}</Text>
+                  <Text style={styles.settingLabel}>Developer: Pro {hasAllFeatures ? 'on' : 'off'}</Text>
                   <Text style={styles.settingHelp}>StoreKit not available in this build. This toggle only exists in development.</Text>
                 </View>
-                <Switch value={isPro} onValueChange={devTogglePro} />
+                <Switch value={hasAllFeatures} onValueChange={devTogglePro} />
               </View>
             )}
 

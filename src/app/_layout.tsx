@@ -8,18 +8,18 @@ import { initAnalytics } from '../lib/analytics';
 import { appGate, usePaywallSession } from '../lib/gate';
 import { useOnboarded } from '../lib/onboarding';
 import { initOneSignal, resolveOneSignalAppId } from '../lib/onesignal';
-import { ProProvider, usePro } from '../lib/purchases';
+import { ANDROID_FREE_WITH_ADS, ProProvider, usePro } from '../lib/purchases';
 
 function EntitlementGuard() {
   const pathname = usePathname();
-  const { isPro, ready, unconfigured } = usePro();
+  const { hasAllFeatures, ready, unconfigured } = usePro();
   const { loaded, onboarded } = useOnboarded();
   const { dismissed } = usePaywallSession();
   const gate = appGate({
     onboardedLoaded: loaded,
     purchasesReady: ready,
     onboarded,
-    isPro,
+    isPro: hasAllFeatures,
     purchasesConfigured: !unconfigured,
     paywallDismissed: dismissed,
   });
@@ -33,7 +33,8 @@ function AdsGate({ children }: { children: ReactNode }) {
   const { isPro } = usePro();
   const { dismissed } = usePaywallSession();
   return (
-    <AdsProvider isPro={isPro} paywallDismissed={dismissed}>
+    // Android: ads are always on (no paywall to dismiss first); iOS keeps ads off for subscribers and until the paywall is dismissed.
+    <AdsProvider isPro={ANDROID_FREE_WITH_ADS ? false : isPro} paywallDismissed={ANDROID_FREE_WITH_ADS ? true : dismissed}>
       {children}
     </AdsProvider>
   );

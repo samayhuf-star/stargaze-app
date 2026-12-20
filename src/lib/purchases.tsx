@@ -16,6 +16,12 @@ import type { Eligibility, OfferStatus, RawPackage } from './paywall';
 
 export const PRO_ENTITLEMENT = 'pro';
 
+/**
+ * Android is free with ads: every Pro feature is unlocked and no purchase UI is shown. iOS is unchanged (paywall + subscriptions).
+ * isPro stays the real store entitlement; hasAllFeatures is what feature gates read. They are separate so unlocking features never turns ads off.
+ */
+export const ANDROID_FREE_WITH_ADS = Platform.OS === 'android';
+
 type OfferController = {
   packages: RawPackage[];
   status: OfferStatus;
@@ -28,6 +34,8 @@ type OfferController = {
 
 type ProContextValue = {
   isPro: boolean;
+  /** True when every Pro feature is available: always on Android (free with ads), the real entitlement elsewhere. */
+  hasAllFeatures: boolean;
   ready: boolean;
   unconfigured: boolean;
   openPaywall: (source?: string) => Promise<boolean>;
@@ -276,9 +284,12 @@ function ProProviderInner({ children }: { children: ReactNode }) {
 
   const isPro = unconfigured ? devPro : storePro || rewardPro;
 
+  const hasAllFeatures = ANDROID_FREE_WITH_ADS ? true : isPro;
+
   const value = useMemo<ProContextValue>(
     () => ({
       isPro,
+      hasAllFeatures,
       ready,
       unconfigured,
       openPaywall,
@@ -287,7 +298,7 @@ function ProProviderInner({ children }: { children: ReactNode }) {
       devTogglePro: () => setDevPro((p) => !p),
       offer,
     }),
-    [isPro, ready, unconfigured, openPaywall, restore, manageSubscription, offer],
+    [isPro, hasAllFeatures, ready, unconfigured, openPaywall, restore, manageSubscription, offer],
   );
 
   return (

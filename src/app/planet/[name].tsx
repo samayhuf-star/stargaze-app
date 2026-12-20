@@ -20,10 +20,10 @@ const RATING_COLOR: Record<Visibility, string> = {
 export default function PlanetScreen() {
   const { name } = useLocalSearchParams<{ name: string }>();
   const { observer } = useObserver();
-  const { isPro, openPaywall } = usePro();
+  const { hasAllFeatures, openPaywall } = usePro();
   const now = useMemo(() => new Date(), []);
   const card = useMemo(() => (name ? planetCard(name, observer, now) : null), [name, observer, now]);
-  const week = useMemo(() => (name && isPro ? bestNights(name, observer, now, 7) : []), [name, observer, now, isPro]);
+  const week = useMemo(() => (name && hasAllFeatures ? bestNights(name, observer, now, 7) : []), [name, observer, now, hasAllFeatures]);
 
   if (!card) {
     return (
@@ -66,7 +66,7 @@ export default function PlanetScreen() {
       </Pressable>
 
       <Text style={styles.section}>Best nights this week</Text>
-      {isPro ? (
+      {hasAllFeatures ? (
         week.map((night) => (
           <View key={night.start.toISOString()} style={styles.row}>
             <View style={{ flex: 1 }}>

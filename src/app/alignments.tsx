@@ -11,7 +11,7 @@ const fmt = (d: Date | null) => (d ? d.toLocaleString([], { weekday: 'short', ho
 export default function Alignments() {
   const { width } = useWindowDimensions();
   const { observer } = useObserver();
-  const { isPro, openPaywall } = usePro();
+  const { hasAllFeatures, openPaywall } = usePro();
   const [offset, setOffset] = useState(0);
   const night = useMemo(() => {
     const start = nightSearchStart(new Date());
@@ -21,7 +21,7 @@ export default function Alignments() {
 
   const step = (dir: number) => {
     const next = offset + dir;
-    if (!isPro && next !== 0) {
+    if (!hasAllFeatures && next !== 0) {
       void openPaywall('alignments');
       return;
     }
@@ -45,7 +45,7 @@ export default function Alignments() {
           <Text style={styles.stepText}>›</Text>
         </Pressable>
       </View>
-      {!isPro ? <Text style={styles.muted}>Tonight is free. Stepping through the coming weeks is part of Pro.</Text> : null}
+      {!hasAllFeatures ? <Text style={styles.muted}>Tonight is free. Stepping through the coming weeks is part of Pro.</Text> : null}
 
       <View style={styles.card}>
         <Text style={styles.name}>Best time</Text>

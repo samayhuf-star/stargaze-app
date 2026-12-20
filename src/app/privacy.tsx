@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text } from 'react-native';
 import { SUPPORT_EMAIL } from '../lib/config';
 import { NV } from '../sky/theme';
 
@@ -15,10 +15,17 @@ const SECTIONS: [string, string][] = [
   ['Contact', `Questions: ${SUPPORT_EMAIL}`],
 ];
 
+// Android is free with ads (AdMob); iOS copy is unchanged.
+const ANDROID_COPY: Record<string, string> = {
+  'What Stargaze does with your data': 'Stargaze has no accounts and does not sell personal data. The app is free and supported by ads from Google AdMob, which may use your device advertising ID to show and measure ads. You can reset or opt out of ad personalisation in your Android settings.',
+  Purchases: 'Stargaze is free on Android: all features are unlocked and the app is supported by ads.',
+};
+const VISIBLE_SECTIONS: [string, string][] = Platform.OS === 'android' ? SECTIONS.map(([h, b]) => [h, ANDROID_COPY[h] ?? b]) : SECTIONS;
+
 export default function Privacy() {
   return (
     <ScrollView style={styles.root} contentContainerStyle={{ padding: 18, gap: 14 }}>
-      {SECTIONS.map(([h, b]) => (
+      {VISIBLE_SECTIONS.map(([h, b]) => (
         <Fragment key={h}>
           <Text style={styles.h}>{h}</Text>
           <Text style={styles.b}>{b}</Text>

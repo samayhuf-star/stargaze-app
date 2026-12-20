@@ -12,7 +12,7 @@ import { NV } from '../sky/theme';
 const fmt = (d: Date | null) => (d ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—');
 
 export default function Tonight() {
-  const { isPro, openPaywall } = usePro();
+  const { hasAllFeatures, openPaywall } = usePro();
   const { observer } = useObserver();
   const now = useMemo(() => new Date(), []);
   const planets = useMemo(() => PLANETS.map((p) => planetCard(p.id, observer, now)).filter((p): p is NonNullable<typeof p> => !!p), [observer, now]);
@@ -43,7 +43,7 @@ export default function Tonight() {
       <Pressable style={styles.button} onPress={() => router.push('/alignments')} accessibilityRole="button">
         <Text style={styles.buttonText}>Planet alignments</Text>
       </Pressable>
-      {!isPro ? (
+      {!hasAllFeatures ? (
         <Pressable style={styles.row} onPress={() => openPaywall('tonight')} accessibilityRole="button">
           <View style={{ flex: 1 }}>
             <Text style={styles.name}>ISS and meteor showers</Text>
@@ -52,7 +52,7 @@ export default function Tonight() {
           <Text style={styles.time}>See Pro</Text>
         </Pressable>
       ) : null}
-      {isPro ? (
+      {hasAllFeatures ? (
         <>
       <Text style={styles.muted}>Next 24 hours for your location. Times are in your local time zone.</Text>
       <View style={styles.row}>
