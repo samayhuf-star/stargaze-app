@@ -1,6 +1,15 @@
 import { deepLinkToSubscriptions, useIAP } from 'expo-iap';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Alert, Modal, Platform } from 'react-native';
+import { Alert, Linking, Modal, Platform } from 'react-native';
+import {
+  checkAndroidPro,
+  configureAndroidRevenueCat,
+  fetchAndroidPackages,
+  getAndroidManageSubscriptionsUrl,
+  isAndroidStoreBillingSupported,
+  purchaseAndroidPackage,
+  restoreAndroidPurchases,
+} from './androidRevenueCat';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { PaywallScreen } from '../components/Paywall';
 import { logPurchaseCompleted, logPurchaseStarted } from './analytics';
@@ -359,7 +368,248 @@ function ProProviderInner({ children }: { children: ReactNode }) {
   );
 }
 
+
+function AndroidProProvider({ children }: { children: ReactNode }) {
+  const billingSupported = isAndroidStoreBillingSupported();
+  const [storePro, setStorePro] = useState(false);
+  const [rewardPro, setRewardPro] = useState(false);
+  const [ready] = useState(true);
+  const [paywallOpen, setPaywallOpen] = useState(false);
+  const [catalogTick, setCatalogTick] = useState(0);
+  const [eligibility] = useState<Record<string, Eligibility>>(() => defaultEligibility(SUBSCRIPTION_SKUS));
+  const [busy, setBusy] = useState(false);
+  const paywallDone = useRef<((bought: boolean) => void) | null>(null);
+  const [paywallAnalyticsSource, setPaywallAnalyticsSource] = useState('unknown');
+  const [devPro, setDevPro] = useState(false);
+  const configuredRef = useRef(false);
+
+  const refreshOwnership = useCallback(async () => {
+    const rewarded = await rewardedUnlockActive();
+    setRewardPro(rewarded);
+  }, []);
+
+  const closePaywall = useCallback((bought: boolean) => {
+    setPaywallOpen(false);
+    setBusy(false);
+    paywallDone.current?.(bought);
+    paywallDone.current = null;
+  }, []);
+
+  const refreshCatalog = useCallback(async (): Promise<RawPackage[]> => {
+    if (!billingSupported || !configuredRef.current) return getCatalogPackagesSync();
+    try {
+      const mapped = await fetchAndroidPackages();
+      if (mapped.length > 0) {
+        setCatalogPackages(mapped);
+        setCatalogTick((t) => t + 1);
+        return mapped;
+      }
+    } catch (e) {
+      console.warn('RevenueCat offerings fetch failed', e);
+    }
+    return getCatalogPackagesSync();
+  }, [billingSupported]);
+
+  useEffect(() => {
+    void hydrateCatalogCache().then((rows) => {
+      if (rows?.length) queueMicrotask(() => setCatalogTick((t) => t + 1));
+    });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      await refreshOwnership();
+      if (!billingSupported) {
+        setStorePro(false);
+        return;
+      }
+      try {
+        const ok = await configureAndroidRevenueCat((pro) => {
+          if (!cancelled) setStorePro(pro);
+        });
+        if (!ok || cancelled) return;
+        configuredRef.current = true;
+        const [pro] = await Promise.all([checkAndroidPro(), refreshCatalog()]);
+        if (!cancelled) setStorePro(pro);
+      } catch (e) {
+        console.warn('Android RevenueCat init failed', e);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [billingSupported, refreshOwnership, refreshCatalog]);
+
+  const displayPackages = useMemo(() => {
+    void catalogTick;
+    return getCatalogPackagesSync();
+  }, [catalogTick]);
+
+  const openPaywall = useCallback(
+    async (source = 'unknown') => {
+      if (!billingSupported) {
+        Alert.alert('Purchases not available', 'In-app purchases are not available on this store build. All features are already unlocked.');
+        return false;
+      }
+      setPaywallAnalyticsSource(source);
+      notePaywallShown();
+      void refreshCatalog();
+      paywallDone.current?.(false);
+      return new Promise<boolean>((resolve) => {
+        paywallDone.current = resolve;
+        setPaywallOpen(true);
+      });
+    },
+    [billingSupported, refreshCatalog],
+  );
+
+  const purchasePlan = useCallback(
+    async (productIdentifier: string) => {
+      if (!billingSupported) {
+        Alert.alert('Purchases not available', 'In-app purchases are not available on this store build.');
+        return;
+      }
+      setBusy(true);
+      notePurchasePrompt();
+      logPurchaseStarted(productIdentifier);
+      try {
+        if (!configuredRef.current) {
+          const ok = await configureAndroidRevenueCat((pro) => setStorePro(pro));
+          configuredRef.current = ok;
+        }
+        const res = await purchaseAndroidPackage(productIdentifier);
+        if (res === 'purchased') {
+          logPurchaseCompleted(productIdentifier);
+          setStorePro(true);
+          await refreshOwnership();
+          closePaywall(true);
+          return;
+        }
+        if (res === 'unavailable') {
+          Alert.alert('Purchase not available', 'This plan is not available right now. Please try again in a moment.');
+          void refreshCatalog();
+        }
+      } catch {
+        Alert.alert('Purchase not completed', 'Nothing was charged. Please try again.');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [billingSupported, refreshOwnership, closePaywall, refreshCatalog],
+  );
+
+  const restore = useCallback(async () => {
+    if (!billingSupported) return;
+    try {
+      const pro = await restoreAndroidPurchases();
+      setStorePro(pro);
+    } catch (e) {
+      console.warn('Restore failed', e);
+    }
+  }, [billingSupported]);
+
+  const restoreFromPaywall = useCallback(async () => {
+    if (!billingSupported || busy) return;
+    setBusy(true);
+    try {
+      const pro = await restoreAndroidPurchases();
+      setStorePro(pro);
+      const rewarded = await rewardedUnlockActive();
+      if (pro || rewarded) closePaywall(true);
+      else Alert.alert('Nothing to restore', 'No Stargaze Pro purchase was found for this account.');
+    } catch {
+      Alert.alert('Nothing to restore', 'No Stargaze Pro purchase was found for this account.');
+    } finally {
+      setBusy(false);
+    }
+  }, [billingSupported, busy, closePaywall]);
+
+  const manageSubscription = useCallback(async () => {
+    try {
+      await Linking.openURL(getAndroidManageSubscriptionsUrl());
+    } catch (e) {
+      console.warn('Subscription management failed', e);
+    }
+  }, []);
+
+  const offer = useMemo<OfferController>(
+    () => ({
+      packages: displayPackages,
+      status: 'ready',
+      eligibility,
+      busy,
+      purchase: (productIdentifier: string) => {
+        void purchasePlan(productIdentifier);
+      },
+      restore: () => {
+        void restoreFromPaywall();
+      },
+      retry: () => {
+        void refreshCatalog();
+      },
+    }),
+    [displayPackages, eligibility, busy, purchasePlan, restoreFromPaywall, refreshCatalog],
+  );
+
+  const isPro = storePro || rewardPro;
+  const hasAllFeatures = true;
+
+  const value = useMemo<ProContextValue>(
+    () => ({
+      isPro,
+      hasAllFeatures,
+      ready,
+      unconfigured: !billingSupported,
+      openPaywall,
+      restore,
+      manageSubscription,
+      devTogglePro: () => setDevPro((p) => !p),
+      offer,
+    }),
+    [isPro, hasAllFeatures, ready, billingSupported, openPaywall, restore, manageSubscription, offer, devPro],
+  );
+
+  return (
+    <ProContext.Provider value={value}>
+      {children}
+      <Modal
+        visible={paywallOpen}
+        animationType="slide"
+        presentationStyle="fullScreen"
+        statusBarTranslucent
+        onRequestClose={() => closePaywall(false)}
+      >
+        <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+          {paywallOpen ? (
+            <PaywallScreen
+              packages={displayPackages}
+              status="ready"
+              eligibility={eligibility}
+              busy={busy}
+              onPurchase={(id) => {
+                void purchasePlan(id);
+              }}
+              onRestore={() => {
+                void restoreFromPaywall();
+              }}
+              onRetry={() => {
+                void refreshCatalog();
+              }}
+              onDismiss={() => closePaywall(false)}
+              analyticsSource={paywallAnalyticsSource}
+            />
+          ) : null}
+        </SafeAreaProvider>
+      </Modal>
+    </ProContext.Provider>
+  );
+}
+
 export function ProProvider({ children }: { children: ReactNode }) {
+  if (Platform.OS === 'android') {
+    return <AndroidProProvider>{children}</AndroidProProvider>;
+  }
   return <ProProviderInner>{children}</ProProviderInner>;
 }
 
