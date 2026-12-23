@@ -177,9 +177,9 @@ ok('admob ios production banner unit', admobConfig.includes('4218929991'));
 ok('admob android production banner unit', admobConfig.includes('9942261478'));
 ok('admob keeps google test ids for dev', admobConfig.includes('GOOGLE_TEST_AD_UNIT_IDS'));
 
-ok('marketing version is 1.2.0', app.expo.version === '1.2.0');
-ok('eas project id unchanged', app.expo.extra.eas.projectId === '0c2d74e9-045e-4171-813e-9912426a9c2c');
-ok('expo owner is krosz-ios', app.expo.owner === 'krosz-ios');
+ok('marketing version is 1.3.0', app.expo.version === '1.3.0');
+ok('eas project id unchanged', app.expo.extra.eas.projectId === '81213a4f-6512-4243-af34-be009dd5c44e');
+ok('expo owner is rizwiz-enterprices', app.expo.owner === 'rizwiz-enterprices');
 ok('ios.buildNumber stays unset for remote autoincrement', !('buildNumber' in app.expo.ios));
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');

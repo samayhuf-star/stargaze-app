@@ -1,9 +1,13 @@
-/** App Store / Play product identifiers (reuse existing ASC ids). */
+/**
+ * App Store product identifiers. Google Play overrides live in products.android.ts.
+ * Lifetime was created in App Store Connect as `stargaze_pro_lifetime`, not with the
+ * com.samay prefix. A wrong id here makes StoreKit fail the purchase (App Review 2.1b).
+ */
 export const PRODUCT_IDS = {
   weekly: 'com.samay.stargaze.weekly',
   monthly: 'com.samay.stargaze.monthly',
   yearly: 'com.samay.stargaze.yearly',
-  lifetime: 'com.samay.stargaze.lifetime',
+  lifetime: 'stargaze_pro_lifetime',
 } as const;
 
 export const SUBSCRIPTION_SKUS = [
