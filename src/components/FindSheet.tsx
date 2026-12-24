@@ -3,6 +3,9 @@ import { FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, S
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { findListMaxHeight, useKeyboardInset } from '../lib/keyboard';
 import { searchCatalog, type SearchEntry } from '../sky/align';
+import { router } from 'expo-router';
+import rawSky from '../data/sky-data.json';
+import { LORE } from '../data/lore';
 import { FindNativeAd } from './ads/FindNativeAd';
 import { NV } from '../sky/theme';
 
@@ -16,17 +19,30 @@ export function FindSheet({ visible, catalog, favoriteIds = [], onPick, onClose 
   );
 }
 
+const CHIPS = ['All', 'Planets', 'Stars', 'Constellations'] as const;
+type Chip = (typeof CHIPS)[number];
+const CONSTS = (rawSky as unknown as { constellations: { id: string; name: string }[] }).constellations.filter((c, i, a) => a.findIndex((x) => x.id === c.id) === i);
+
 function FindBody({ catalog, favoriteIds = [], onPick, onClose }: Omit<Props, 'visible'>) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const keyboardHeight = useKeyboardInset();
   const [q, setQ] = useState('');
+  const [chip, setChip] = useState<Chip>('All');
   const results = useMemo(() => {
-    if (q.trim()) return searchCatalog(catalog, q);
-    const favs = favoriteIds.map((id) => catalog.find((e) => e.id === id)).filter((e): e is SearchEntry => !!e);
-    const rest = searchCatalog(catalog, '').filter((e) => !favoriteIds.includes(e.id));
-    return [...favs, ...rest];
-  }, [catalog, q, favoriteIds]);
+    const base = q.trim() ? searchCatalog(catalog, q, 40) : (() => {
+      const favs = favoriteIds.map((id) => catalog.find((e) => e.id === id)).filter((e): e is SearchEntry => !!e);
+      const rest = searchCatalog(catalog, '').filter((e) => !favoriteIds.includes(e.id));
+      return [...favs, ...rest];
+    })();
+    if (chip === 'Planets') return base.filter((e) => e.kind === 'planet' || e.kind === 'moon');
+    if (chip === 'Stars') return base.filter((e) => e.kind === 'star');
+    return base;
+  }, [catalog, q, favoriteIds, chip]);
+  const consts = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return CONSTS.filter((c) => !needle || c.name.toLowerCase().includes(needle) || c.id.toLowerCase() === needle);
+  }, [q]);
   const listMax = findListMaxHeight(height, keyboardHeight, insets.top);
   const sheetMax = Math.max(listMax + 120, height - insets.top - keyboardHeight - 8);
   // The modal is edge to edge, so the avoiding view already starts at the top of the screen.
@@ -66,7 +82,29 @@ function FindBody({ catalog, favoriteIds = [], onPick, onClose }: Omit<Props, 'v
             clearButtonMode="while-editing"
             onSubmitEditing={Keyboard.dismiss}
           />
+          <View style={styles.chips}>
+            {CHIPS.map((c) => (
+              <Pressable key={c} onPress={() => setChip(c)} accessibilityRole="button" accessibilityState={{ selected: chip === c }} style={[styles.chip, chip === c && styles.chipOn]}>
+                <Text style={[styles.chipText, chip === c && { color: NV.ink }]}>{c}</Text>
+              </Pressable>
+            ))}
+          </View>
           <FindNativeAd />
+          {chip === 'Constellations' ? (
+            <FlatList
+              data={consts}
+              keyExtractor={(c) => c.id}
+              keyboardShouldPersistTaps="handled"
+              style={{ maxHeight: listMax }}
+              ListEmptyComponent={<Text style={styles.empty}>No constellation by that name.</Text>}
+              renderItem={({ item }) => (
+                <Pressable style={({ pressed }) => [styles.row, pressed && styles.pressed]} accessibilityRole="button" onPress={() => { close(); router.push(`/constellation/${item.id}`); }}>
+                  <Text style={styles.name}>{item.name}</Text>
+                  <Text style={styles.sub}>{LORE[item.id]?.creature ?? 'Constellation'}</Text>
+                </Pressable>
+              )}
+            />
+          ) : (
           <FlatList
             data={results}
             keyExtractor={(e) => e.id}
@@ -86,6 +124,7 @@ function FindBody({ catalog, favoriteIds = [], onPick, onClose }: Omit<Props, 'v
               </Pressable>
             )}
           />
+          )}
         </Pressable>
       </Pressable>
     </KeyboardAvoidingView>
@@ -130,6 +169,10 @@ const styles = StyleSheet.create({
     borderBottomColor: NV.glassBorder,
   },
   pressed: { opacity: 0.6 },
+  chips: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  chip: { paddingHorizontal: 14, minHeight: 36, borderRadius: 18, borderWidth: 1, borderColor: NV.glassBorder, justifyContent: 'center' },
+  chipOn: { backgroundColor: NV.accent, borderColor: NV.accent },
+  chipText: { color: NV.text, fontSize: 13, fontWeight: '700' },
   name: { color: NV.text, fontSize: 16, fontWeight: '700', flexShrink: 1 },
   sub: { color: NV.muted, fontSize: 12 },
   empty: { color: NV.muted, paddingVertical: 18, textAlign: 'center' },
