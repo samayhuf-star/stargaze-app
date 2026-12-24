@@ -1,4 +1,4 @@
-import { deepLinkToSubscriptions, useIAP } from 'expo-iap';
+import { deepLinkToSubscriptions, fetchProducts as fetchStoreProducts, useIAP } from 'expo-iap';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Modal, Platform } from 'react-native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import {
   setCatalogPackages,
 } from './iap-catalog-cache';
 import { IN_APP_SKUS, PRODUCT_IDS, SUBSCRIPTION_SKUS } from './products';
+import { isUserCancelled, storeCanSell } from './purchase-guard';
 import type { Eligibility, OfferStatus, RawPackage } from './paywall';
 
 export const PRO_ENTITLEMENT = 'pro';
@@ -39,9 +40,10 @@ type ProContextValue = {
 
 const ProContext = createContext<ProContextValue | null>(null);
 
-function isUserCancelled(error: unknown): boolean {
-  const code = (error as { code?: string })?.code ?? '';
-  return code.toLowerCase().includes('cancel') || code.toLowerCase().includes('user');
+async function lookupStoreIds(sku: string): Promise<string[]> {
+  const type = (SUBSCRIPTION_SKUS as readonly string[]).includes(sku) ? 'subs' : 'in-app';
+  const rows = await fetchStoreProducts({ skus: [sku], type });
+  return (rows ?? []).map((row) => row.id);
 }
 
 function ProProviderInner({ children }: { children: ReactNode }) {
@@ -58,6 +60,14 @@ function ProProviderInner({ children }: { children: ReactNode }) {
   const [paywallAnalyticsSource, setPaywallAnalyticsSource] = useState('unknown');
   const [devPro, setDevPro] = useState(false);
   const fetchInFlight = useRef(false);
+  const purchaseErrorShown = useRef(false);
+
+  /** expo-iap reports one failure through both the event and the rejected promise. Show it once. */
+  const reportPurchaseError = useCallback((error: unknown) => {
+    if (isUserCancelled(error) || purchaseErrorShown.current) return;
+    purchaseErrorShown.current = true;
+    Alert.alert('Purchase not completed', 'Nothing was charged. Please try again.');
+  }, []);
 
   const refreshOwnership = useCallback(async () => {
     if (unconfigured) return;
@@ -74,6 +84,7 @@ function ProProviderInner({ children }: { children: ReactNode }) {
     restorePurchases,
     finishTransaction,
     hasActiveSubscriptions,
+    reconnect,
   } = useIAP({
     onPurchaseSuccess: async (purchase) => {
       try {
@@ -90,7 +101,7 @@ function ProProviderInner({ children }: { children: ReactNode }) {
     },
     onPurchaseError: (error) => {
       setBusy(false);
-      if (!isUserCancelled(error)) Alert.alert('Purchase not completed', 'Nothing was charged. Please try again.');
+      reportPurchaseError(error);
     },
     onError: (error) => {
       console.warn('IAP error', error);
@@ -187,10 +198,16 @@ function ProProviderInner({ children }: { children: ReactNode }) {
     async (productIdentifier: string) => {
       if (unconfigured) return;
       setBusy(true);
+      purchaseErrorShown.current = false;
+      const sellable = await storeCanSell(productIdentifier, { connected, reconnect, lookup: lookupStoreIds });
+      if (!sellable) {
+        setBusy(false);
+        Alert.alert('Plan not available yet', 'The store has not returned this plan. Check your connection and try again. Nothing was charged.');
+        return;
+      }
       notePurchasePrompt();
       logPurchaseStarted(productIdentifier);
       try {
-        if (!connected) await refreshCatalog();
         const isSub = (SUBSCRIPTION_SKUS as readonly string[]).includes(productIdentifier);
         if (isSub) {
           await requestPurchase({
@@ -210,11 +227,11 @@ function ProProviderInner({ children }: { children: ReactNode }) {
           });
         }
       } catch (e) {
-        if (!isUserCancelled(e)) Alert.alert('Purchase not completed', 'Nothing was charged. Please try again.');
+        reportPurchaseError(e);
         setBusy(false);
       }
     },
-    [unconfigured, connected, requestPurchase, refreshCatalog],
+    [unconfigured, connected, reconnect, requestPurchase, reportPurchaseError],
   );
 
   const restore = useCallback(async () => {

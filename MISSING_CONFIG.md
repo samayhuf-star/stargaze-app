@@ -31,7 +31,7 @@ Configure these product IDs in App Store Connect and Google Play (subscriptions 
 - `com.samay.stargaze.weekly`
 - `com.samay.stargaze.monthly`
 - `com.samay.stargaze.yearly` (7-day free trial)
-- `com.samay.stargaze.lifetime`
+- Lifetime: `stargaze_pro_lifetime` on the App Store, `com.samay.stargaze.lifetime` on Google Play
 
 ## Expo / EAS
 
