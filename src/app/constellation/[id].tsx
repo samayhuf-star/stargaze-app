@@ -48,7 +48,7 @@ export default function ConstellationScreen() {
     const paths = pts.map((seg) => seg.map(map).map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(''));
     const dots = new Map<string, [number, number]>();
     for (const seg of pts) for (const p of seg) { const m = map(p); dots.set(m.map((v) => v.toFixed(0)).join(','), m); }
-    return { paths, dots: [...dots.values()], left: ox, top: oy, w: (maxX - minX) * scale, h: (maxY - minY) * scale };
+    return { paths, dots: [...dots.values()], left: ox + minX * scale, top: oy + minY * scale, w: (maxX - minX) * scale, h: (maxY - minY) * scale };
   }, [c]);
 
   if (!c || !drawing) {

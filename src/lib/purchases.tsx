@@ -179,7 +179,7 @@ function ProProviderInner({ children }: { children: ReactNode }) {
   const openPaywall = useCallback(
     async (source = 'unknown') => {
       if (unconfigured) {
-        Alert.alert('Purchases not available', 'In-app purchases require an iOS or Android development build.');
+        Alert.alert('Purchases not available', 'In-app purchases need the installed app, not the web preview.');
         return false;
       }
       setPaywallAnalyticsSource(source);
