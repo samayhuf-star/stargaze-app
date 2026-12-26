@@ -9,7 +9,7 @@ const ok = (name: string, cond: boolean, info = '') => {
 };
 
 ok('4 Pro plans: weekly, monthly, yearly (subs) + lifetime (in-app)', SUBSCRIPTION_SKUS.length === 3 && IN_APP_SKUS.length === 1 && ALL_SKUS.length === 4);
-ok('android versionCode is 6', (app as { expo: { android: { versionCode: number } } }).expo.android.versionCode === 6);
+ok('android versionCode is 7', (app as { expo: { android: { versionCode: number } } }).expo.android.versionCode === 7);
 
 ok('offer token: trial first', pickOfferToken([{ id: 'x', offerTokenAndroid: 'trial', paymentMode: 'free-trial' }, { id: null, offerTokenAndroid: 'base' }]) === 'trial');
 ok('offer token: base plan', pickOfferToken([{ id: null, offerTokenAndroid: 'base' }]) === 'base');

@@ -56,6 +56,7 @@
     "test:paywall": "tsx scripts/test-paywall.ts",
     "test:paywall-instant": "tsx scripts/test-paywall-instant.ts",
     "test:android-billing": "tsx scripts/test-android-billing.ts",
+    "test:purchase-guard": "tsx scripts/test-purchase-guard.ts",
     "test:hud": "tsx scripts/test-hud.ts",
     "test:planets": "tsx scripts/test-planets.ts",
     "prepare:data": "node scripts/prepare-data.mjs",

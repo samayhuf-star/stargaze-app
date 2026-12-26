@@ -1,0 +1,48 @@
+/** Pure purchase helpers, kept free of native imports so they can be tested. */
+
+export const STORE_TIMEOUT_MS = 15_000;
+
+/** True only when the user dismissed the store sheet. `user-error` is a real failure. */
+export function isUserCancelled(error: unknown): boolean {
+  const code = String((error as { code?: unknown } | null)?.code ?? '').toLowerCase();
+  return code.includes('cancel');
+}
+
+export function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('store timed out')), ms);
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+type StoreDeps = {
+  connected: boolean;
+  reconnect: () => Promise<boolean>;
+  /** Ask the store for one product and return the ids it knows. */
+  lookup: (sku: string) => Promise<readonly string[]>;
+  timeoutMs?: number;
+};
+
+/**
+ * A purchase may start only after the store has connected and returned that exact product.
+ * The paywall paints cached prices first, so a visible price is not proof that it can be bought.
+ */
+export async function storeCanSell(sku: string, deps: StoreDeps): Promise<boolean> {
+  const ms = deps.timeoutMs ?? STORE_TIMEOUT_MS;
+  try {
+    if (!deps.connected && !(await withTimeout(deps.reconnect(), ms))) return false;
+    const ids = await withTimeout(deps.lookup(sku), ms);
+    return ids.includes(sku);
+  } catch {
+    return false;
+  }
+}

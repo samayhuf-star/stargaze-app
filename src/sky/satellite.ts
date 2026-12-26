@@ -97,3 +97,17 @@ export function nextIssPass(rec: SatRec, from: Date, obs: Observer, hours = 48, 
   }
   return null;
 }
+
+/** Several upcoming passes above `minAlt`, soonest first. */
+export function issPasses(rec: SatRec, from: Date, obs: Observer, count = 6, hours = 120, minAlt = 10): IssPass[] {
+  const out: IssPass[] = [];
+  let t = from.getTime();
+  const end = t + hours * 3600000;
+  while (out.length < count && t < end) {
+    const p = nextIssPass(rec, new Date(t), obs, (end - t) / 3600000, minAlt);
+    if (!p) break;
+    out.push(p);
+    t = p.set.getTime() + 60000;
+  }
+  return out;
+}

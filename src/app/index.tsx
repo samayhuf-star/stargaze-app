@@ -5,7 +5,7 @@ import Slider from '@react-native-community/slider';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { InfoCard } from '../components/InfoCard';
+import { ObjectSheet } from '../components/ObjectSheet';
 import { AlignBar } from '../components/AlignBar';
 import { FindSheet } from '../components/FindSheet';
 import { GuideOverlay } from '../components/GuideOverlay';
@@ -13,7 +13,7 @@ import { Pill } from '../components/Pill';
 import rawSky from '../data/sky-data.json';
 import { SUPPORT_EMAIL, TERMS_URL } from '../lib/config';
 import { appGate, usePaywallSession } from '../lib/gate';
-import { takeFind } from '../lib/pendingFind';
+import { takeFind, takeIssTrack, takeView } from '../lib/pendingFind';
 import { useOnboarded } from '../lib/onboarding';
 import { useFavorites } from '../lib/favorites';
 import { useObserver } from '../lib/location';
@@ -26,6 +26,7 @@ import { issObject, loadIssTle, makeSatrec } from '../sky/satellite';
 import { SkyCanvas, type SkyOptions } from '../sky/SkyCanvas';
 import { buildCatalog, computeAlign, guideTo, locateEntry, pickAlignTarget, type SearchEntry } from '../sky/align';
 import { clampAlt, makeProjector } from '../sky/projection';
+import { computeConstellationPoint, gastDegrees } from '../sky/engine';
 import { NIGHT_RED, NV } from '../sky/theme';
 import type { SkyData, SkyObject, View as SkyView } from '../sky/types';
 
@@ -65,6 +66,7 @@ export default function SkyScreen() {
   const [offsetMin, setOffsetMin] = useState(0);
   const [selected, setSelected] = useState<SkyObject | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
   const device = useDeviceView(live, invertTilt, headingOffset, altOffset);
@@ -209,6 +211,30 @@ export default function SkyScreen() {
     }, [catalog, pickFind]),
   );
 
+  useFocusEffect(
+    useCallback(() => {
+      const v = takeView();
+      const iss = takeIssTrack();
+      if (!v && !iss) return;
+      const timer = setTimeout(() => {
+        if (iss) setIssOn(true);
+        if (v) {
+          const d = new Date();
+          const years = (d.getTime() - Date.UTC(2000, 0, 1, 12)) / (365.25 * 86400000);
+          const vec = computeConstellationPoint(v.ra, v.dec, gastDegrees(d), years, observer);
+          const alt = (Math.asin(vec[2]) * 180) / Math.PI;
+          const az = (((Math.atan2(vec[0], vec[1]) * 180) / Math.PI) + 360) % 360;
+          setLive(false);
+          setOffsetMin(0);
+          setFov(v.fov);
+          setManual({ az, alt: clampAlt(alt), fov: v.fov });
+        }
+      }, 0);
+      return () => clearTimeout(timer);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [latKey, lonKey]),
+  );
+
   const toggleCamera = useCallback(async () => {
     if (camera) return setCamera(false);
     if (!camPermission?.granted) {
@@ -248,7 +274,7 @@ export default function SkyScreen() {
     onboardedLoaded,
     purchasesReady: ready,
     onboarded,
-    isPro,
+    isPro: hasAllFeatures,
     purchasesConfigured: !unconfigured,
     paywallDismissed,
   });
@@ -285,12 +311,12 @@ export default function SkyScreen() {
         <View style={styles.topRow}>
           <View style={styles.statusPill}>
             <Text style={styles.statusText}>
-              {source === 'gps' ? `${observer.lat.toFixed(1)}°, ${observer.lon.toFixed(1)}°` : locPermission === 'denied' ? 'Location off · New Delhi' : 'Finding location…'}
+              {`${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(view.az / 45) % 8]} ${Math.round(view.az)}°`}
+              {source === 'gps' ? ` · ${observer.lat.toFixed(1)}°, ${observer.lon.toFixed(1)}°` : locPermission === 'denied' ? ' · New Delhi' : ' · locating…'}
             </Text>
           </View>
           <View style={styles.topRight}>
             {!hasAllFeatures && <Pill label="PRO" onPress={() => openPaywall('pro_pill')} active night={night} />}
-            {ANDROID_FREE_WITH_ADS && !isPro && <Pill label="Remove ads" onPress={() => openPaywall('remove_ads')} active night={night} />}
             <Pill label="⚙︎" onPress={() => setSettingsOpen(true)} night={night} />
           </View>
         </View>
@@ -301,48 +327,87 @@ export default function SkyScreen() {
 
       {/* Bottom controls */}
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 10 }]} pointerEvents="box-none">
-        {selected && <InfoCard obj={selected} night={night} favorite={favorites.has(selected.id)} onToggleFavorite={() => favorites.toggle(selected.id)} />}
-
-        <View style={styles.sliderRow}>
-          <Text style={[styles.timeLabel, { color: night ? NIGHT_RED.label : NV.text }]}>{timeLabel}</Text>
-          {offsetMin !== 0 && (
-            <Pressable onPress={() => setOffsetMin(0)} hitSlop={10}>
-              <Text style={{ color: accent, fontWeight: '700', fontSize: 13 }}>Reset</Text>
-            </Pressable>
-          )}
+        <View style={styles.timePill}>
+          <View style={styles.sliderRow}>
+            <Text style={[styles.timeLabel, { color: night ? NIGHT_RED.label : NV.text }]}>{timeLabel}</Text>
+            {offsetMin !== 0 && (
+              <Pressable onPress={() => setOffsetMin(0)} hitSlop={10}>
+                <Text style={{ color: accent, fontWeight: '700', fontSize: 13 }}>Reset</Text>
+              </Pressable>
+            )}
+          </View>
+          <Slider
+            minimumValue={-720}
+            maximumValue={720}
+            step={5}
+            value={offsetMin}
+            minimumTrackTintColor={accent}
+            maximumTrackTintColor="rgba(255,255,255,0.25)"
+            thumbTintColor={accent}
+            onValueChange={(v) => setOffsetMin(hasAllFeatures ? v : Math.max(-FREE_TIME_LIMIT_MIN, Math.min(FREE_TIME_LIMIT_MIN, v)))}
+            onSlidingComplete={async (v) => {
+              if (!hasAllFeatures && Math.abs(v) > FREE_TIME_LIMIT_MIN) {
+                setOffsetMin(Math.sign(v) * FREE_TIME_LIMIT_MIN);
+                await openPaywall('time_travel');
+              }
+            }}
+          />
         </View>
-        <Slider
-          minimumValue={-720}
-          maximumValue={720}
-          step={5}
-          value={offsetMin}
-          minimumTrackTintColor={accent}
-          maximumTrackTintColor="rgba(255,255,255,0.25)"
-          thumbTintColor={accent}
-          onValueChange={(v) => setOffsetMin(hasAllFeatures ? v : Math.max(-FREE_TIME_LIMIT_MIN, Math.min(FREE_TIME_LIMIT_MIN, v)))}
-          onSlidingComplete={async (v) => {
-            if (!hasAllFeatures && Math.abs(v) > FREE_TIME_LIMIT_MIN) {
-              setOffsetMin(Math.sign(v) * FREE_TIME_LIMIT_MIN);
-              await openPaywall('time_travel');
-            }
-          }}
-        />
 
         <SkyBannerAd />
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
           <Pill label={live ? 'Live' : 'Drag'} active={live} night={night} onPress={() => setLive((l) => !l)} />
           <Pill label="Camera" active={showCamera} night={night} onPress={toggleCamera} />
-          <Pill label="Find" night={night} onPress={() => setFindOpen(true)} />
-          <Pill label="Align" active={aligning} night={night} onPress={startAlign} />
           <Pill label="Lines" active={lines} night={night} onPress={() => setLines((v) => !v)} />
           <Pill label="Names" active={labels} night={night} onPress={() => setLabels((v) => !v)} />
           <Pill label="Night" active={night} night={night} onPress={() => setNight((v) => !v)} />
           <Pill label="Messier" active={hasAllFeatures && dsos} night={night} badge={hasAllFeatures ? undefined : 'PRO'} onPress={() => requirePro(() => setDsos((v) => !v), 'messier')} />
           <Pill label="ISS" active={issOn} night={night} badge={hasAllFeatures ? undefined : 'PRO'} onPress={() => requirePro(() => setIssOn((v) => !v), 'iss')} />
+          <Pill label="Passes" night={night} badge={hasAllFeatures ? undefined : 'PRO'} onPress={() => requirePro(() => router.push('/passes'), 'iss')} />
+          <Pill label="Events" night={night} onPress={() => router.push('/events')} />
           <Pill label="Tonight" night={night} badge={hasAllFeatures ? undefined : 'PRO'} onPress={() => requirePro(() => router.push('/tonight'), 'tonight')} />
         </ScrollView>
+
+        <View style={styles.objRow}>
+          <Pressable style={[styles.circle, aligning && { backgroundColor: accent }]} onPress={startAlign} accessibilityRole="button" accessibilityLabel="Align the sky">
+            <Text style={[styles.circleText, aligning && { color: NV.ink }]}>⌖</Text>
+          </Pressable>
+          <Pressable
+            style={styles.objPill}
+            onPress={() => (selected ? setDetailOpen(true) : setFindOpen(true))}
+            accessibilityRole="button"
+            accessibilityLabel={selected ? `${selected.name} details` : 'Search the sky'}
+          >
+            {selected ? (
+              <>
+                <Text style={[styles.objName, night && { color: NIGHT_RED.label }]} numberOfLines={1}>{selected.name}</Text>
+                <Text style={styles.objSub} numberOfLines={1}>
+                  {selected.alt >= 0 ? `${selected.alt.toFixed(0)}° up · ${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(selected.az / 45) % 8]}` : 'Below horizon'}
+                  {selected.kind === 'sun' ? '' : ` · mag ${selected.mag.toFixed(1)}`}
+                </Text>
+              </>
+            ) : (
+              <Text style={styles.objSub}>Tap a star or planet</Text>
+            )}
+          </Pressable>
+          <Pressable style={styles.circle} onPress={() => setFindOpen(true)} accessibilityRole="button" accessibilityLabel="Find in the sky">
+            <Text style={styles.circleText}>⌕</Text>
+          </Pressable>
+        </View>
       </View>
+
+      <ObjectSheet
+        obj={detailOpen ? selected : null}
+        favorite={!!selected && favorites.has(selected.id)}
+        onToggleFavorite={() => selected && favorites.toggle(selected.id)}
+        onFind={() => {
+          if (!selected) return;
+          const e = catalog.find((c) => c.id === selected.id);
+          if (e) pickFind(e);
+        }}
+        onClose={() => setDetailOpen(false)}
+      />
 
       <FindSheet visible={findOpen} catalog={catalog} favoriteIds={favorites.ids} onPick={pickFind} onClose={() => setFindOpen(false)} />
 
@@ -385,6 +450,7 @@ export default function SkyScreen() {
               />
             </View>
 
+            {!ANDROID_FREE_WITH_ADS && (
             <View style={styles.settingRow}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.settingLabel}>Subscription</Text>
@@ -400,6 +466,7 @@ export default function SkyScreen() {
                 <Pill label="Manage" onPress={manageSubscription} />
               </View>
             </View>
+            )}
 
             {!hasAllFeatures && (
               <View style={styles.settingRow}>
@@ -447,6 +514,13 @@ const styles = StyleSheet.create({
   statusText: { color: NV.text, fontSize: 12, fontWeight: '700', letterSpacing: 0.2 },
   hint: { alignSelf: 'flex-start', lineHeight: 17, color: NV.text, backgroundColor: NV.glass, borderWidth: 1, borderColor: NV.glassBorder, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, fontSize: 12, overflow: 'hidden' },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 14, gap: 8 },
+  timePill: { backgroundColor: NV.glass, borderRadius: 22, borderWidth: 1, borderColor: NV.glassBorder, paddingHorizontal: 14, paddingTop: 8, paddingBottom: 2 },
+  objRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  circle: { width: 56, height: 56, borderRadius: 28, backgroundColor: NV.glass, borderWidth: 1, borderColor: NV.glassBorder, alignItems: 'center', justifyContent: 'center' },
+  circleText: { color: NV.accent, fontSize: 26, fontWeight: '700' },
+  objPill: { flex: 1, minHeight: 64, borderRadius: 32, backgroundColor: NV.glass, borderWidth: 1, borderColor: NV.glassBorder, paddingHorizontal: 22, justifyContent: 'center' },
+  objName: { color: NV.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.3 },
+  objSub: { color: NV.muted, fontSize: 14 },
   sliderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 },
   timeLabel: { fontSize: 14, fontWeight: '800', letterSpacing: 0.2 },
   pills: { gap: 8, paddingRight: 14 },

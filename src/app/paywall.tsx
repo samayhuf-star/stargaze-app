@@ -1,6 +1,7 @@
 import { Redirect, router } from 'expo-router';
 import { useCallback, useEffect } from 'react';
 import { BackHandler, View } from 'react-native';
+import { ANDROID_FREE_WITH_ADS } from '../lib/purchases';
 import { PaywallScreen } from '../components/Paywall';
 import { appGate, usePaywallSession } from '../lib/gate';
 import { useOnboarded } from '../lib/onboarding';
@@ -38,7 +39,7 @@ export default function PostOnboardingPaywall() {
 
   if (gate === 'loading') return <View style={{ flex: 1, backgroundColor: NV.bg }} />;
   if (gate === 'onboarding') return <Redirect href="/onboarding" />;
-  if (gate === 'sky') return <Redirect href="/" />;
+  if (gate === 'sky' || ANDROID_FREE_WITH_ADS) return <Redirect href="/" />;
 
   return (
     <PaywallScreen
