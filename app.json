@@ -36,7 +36,10 @@
       "predictiveBackGestureEnabled": false,
       "package": "com.samay.stargaze",
       "versionCode": 7,
-      "googleServicesFile": "./google-services.json"
+      "googleServicesFile": "./google-services.json",
+      "blockedPermissions": [
+        "android.permission.ACTIVITY_RECOGNITION"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
