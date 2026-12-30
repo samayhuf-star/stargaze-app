@@ -25,3 +25,9 @@
 - **Purchase:** Spinner only on CTA (`busy`); Continue retries catalog fetch if store not ready.
 - **Analytics:** `paywall_shown` with `load_ms` from paywall mount until plans are visible (typically ~0 ms with cache/fallback).
 - **Ads / Remote Config / ATT:** `AdsProvider` creates ad instances from `peekAdRemoteConfig()` defaults immediately; consent + RC fetch run in the background without blocking `ready`.
+
+## Update, 30 Dec 2026
+
+- **First frame:** still immediate, but without a saved store answer it shows plan names only. It no longer shows built-in US prices or a trial, because those can differ from what the App Store charges.
+- **Buying** is possible only for plans the store returned. If the store does not answer in 15 seconds, the button becomes "Try again".
+- **Ads and consent** start after the paywall is closed, and only for free users.

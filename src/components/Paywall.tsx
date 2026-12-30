@@ -75,7 +75,8 @@ export function PaywallScreen({
   const selected = plans.find((plan) => plan.key === pickedKey) ?? preferredPlan(plans);
   const label = ctaLabel(selected, status);
   const canBuy = !!selected?.purchasable && !!selected.productIdentifier;
-  const enabled = !busy && canBuy;
+  const canRetry = status === 'unavailable';
+  const enabled = !busy && (canBuy || canRetry);
 
   useEffect(() => {
     if (loggedShown.current || plans.length === 0) return;
@@ -86,7 +87,7 @@ export function PaywallScreen({
   const onPrimary = () => {
     if (busy) return;
     tap();
-    if (!selected?.productIdentifier) {
+    if (canRetry || !selected?.productIdentifier) {
       onRetry();
       return;
     }
@@ -226,7 +227,7 @@ function PlanRow({ plan, selected, onPress }: { plan: DisplayPlan; selected: boo
       testID={`paywall-plan-${plan.kind}`}
       accessibilityRole="radio"
       accessibilityState={{ selected }}
-      accessibilityLabel={`${plan.title}. ${plan.price}. ${plan.detail}`}
+      accessibilityLabel={[plan.title, plan.price, plan.detail].filter(Boolean).join('. ')}
       onPress={onPress}
       style={({ pressed }) => [
         styles.plan,

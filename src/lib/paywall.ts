@@ -1,11 +1,8 @@
 /**
  * Paywall copy and plan mapping.
- * Prices come from StoreKit / Play via expo-iap. The amounts below are US list
- * prices used only when a configured product has no price string yet, or while
- * the store request is still in flight. No product identifier is invented here.
+ * Prices, trials and plans come from StoreKit / Play via expo-iap. Until the store
+ * answers, the plan names are shown without a price, a trial or a way to buy.
  */
-
-export const TRIAL_DAYS = 7;
 
 export type PlanKind = 'weekly' | 'monthly' | 'yearly' | 'lifetime' | 'custom';
 export type StandardKind = Exclude<PlanKind, 'custom'>;
@@ -47,20 +44,6 @@ export type DisplayPlan = {
   productIdentifier: string | null;
 };
 
-export const FALLBACK_PRICE: Record<StandardKind, string> = {
-  weekly: '$2.99',
-  monthly: '$5.99',
-  yearly: '$29.99',
-  lifetime: '$39.99',
-};
-
-export const FALLBACK_AMOUNT: Record<StandardKind, number> = {
-  weekly: 2.99,
-  monthly: 5.99,
-  yearly: 29.99,
-  lifetime: 39.99,
-};
-
 const PERIOD_DAYS: Record<StandardKind, number | null> = {
   weekly: 7,
   monthly: 30,
@@ -85,7 +68,7 @@ export const COPY = {
   restore: 'Restore Purchases',
   terms: 'Terms',
   privacy: 'Privacy',
-  loadingPrices: 'Confirming prices with the App Store…',
+  loadingPrices: 'Getting prices from the App Store…',
   unavailable: "The App Store didn't return prices. Check your connection and try again.",
   bestValue: 'Best value',
 } as const;
@@ -125,7 +108,7 @@ const EXTRA_PACKAGE: Record<string, { title: string; periodDays: number }> = {
 export function freeTrialDays(intro: RawIntro | null | undefined): number | null {
   if (!intro || intro.price > 0) return null;
   const units = intro.periodNumberOfUnits ?? 0;
-  if (units <= 0) return TRIAL_DAYS;
+  if (units <= 0) return null;
   const unit = (intro.periodUnit ?? 'DAY').toUpperCase();
   if (unit.startsWith('DAY')) return units;
   if (unit.startsWith('WEEK')) return units * 7;
@@ -174,9 +157,8 @@ function classify(pkg: RawPackage): { kind: PlanKind; title: string; periodDays:
   return { kind: 'custom', title: cleanTitle(pkg.product.title), periodDays: null };
 }
 
-function trialFor(kind: PlanKind, intro: RawIntro | null | undefined, eligibility: Eligibility | undefined, placeholder: boolean): number | null {
+function trialFor(kind: PlanKind, intro: RawIntro | null | undefined, eligibility: Eligibility | undefined): number | null {
   if (kind === 'lifetime') return null;
-  if (placeholder) return TRIAL_DAYS;
   const days = freeTrialDays(intro);
   if (!days) return null;
   if (eligibility === 'ineligible' || eligibility === 'none') return null;
@@ -188,12 +170,12 @@ function standardPlans(): DisplayPlan[] {
     key: `fallback-${kind}`,
     kind,
     title: STANDARD_TITLE[kind],
-    price: FALLBACK_PRICE[kind],
-    amount: FALLBACK_AMOUNT[kind],
+    price: '',
+    amount: null,
     priceIsLive: false,
     periodDays: PERIOD_DAYS[kind],
-    trialDays: kind === 'lifetime' ? null : TRIAL_DAYS,
-    detail: detailFor(kind, STANDARD_TITLE[kind], kind === 'lifetime' ? null : TRIAL_DAYS),
+    trialDays: null,
+    detail: detailFor(kind, STANDARD_TITLE[kind], null),
     badge: null,
     purchasable: false,
     packageIdentifier: null,
@@ -228,7 +210,7 @@ function rank(kind: PlanKind): number {
 
 /**
  * Plans to render.
- * `loading` and `unavailable` show the standard list as non-purchasable placeholders.
+ * `loading` and `unavailable` show plan names only, with no price and no purchase.
  * `ready` shows only packages on the current offering, with live price strings.
  */
 export function buildPlans(
@@ -236,15 +218,13 @@ export function buildPlans(
   status: OfferStatus,
   eligibility: Readonly<Record<string, Eligibility>> = {},
 ): DisplayPlan[] {
-  if (status !== 'ready' || packages.length === 0) return withBadges(standardPlans());
+  if (status !== 'ready' || packages.length === 0) return standardPlans();
   const seen = new Set<string>();
   const plans = packages.map((pkg, index) => {
     const classified = classify(pkg);
     const live = (pkg.product.priceString ?? '').trim();
-    const standard = classified.kind === 'custom' ? null : classified.kind;
-    const price = live || (standard ? FALLBACK_PRICE[standard] : 'App Store price');
-    const amount = typeof pkg.product.price === 'number' && Number.isFinite(pkg.product.price) ? pkg.product.price : standard ? FALLBACK_AMOUNT[standard] : null;
-    const trialDays = trialFor(classified.kind, pkg.product.introPrice, eligibility[pkg.product.identifier], false);
+    const amount = typeof pkg.product.price === 'number' && Number.isFinite(pkg.product.price) ? pkg.product.price : null;
+    const trialDays = trialFor(classified.kind, pkg.product.introPrice, eligibility[pkg.product.identifier]);
     let key = pkg.product.identifier || pkg.identifier || `plan-${index}`;
     if (seen.has(key)) key = `${key}-${index}`;
     seen.add(key);
@@ -252,14 +232,14 @@ export function buildPlans(
       key,
       kind: classified.kind,
       title: classified.title,
-      price,
+      price: live,
       amount: amount != null && amount > 0 ? amount : null,
       priceIsLive: live.length > 0,
       periodDays: classified.periodDays,
       trialDays,
       detail: detailFor(classified.kind, classified.title, trialDays),
       badge: null,
-      purchasable: true,
+      purchasable: live.length > 0,
       packageIdentifier: pkg.identifier,
       productIdentifier: pkg.product.identifier,
     } satisfies DisplayPlan;
@@ -274,7 +254,7 @@ export function preferredPlan(plans: readonly DisplayPlan[]): DisplayPlan | null
 
 export function ctaLabel(plan: DisplayPlan | null, status: OfferStatus): string {
   if (status === 'unavailable') return 'Try again';
-  if (status !== 'ready' || !plan?.purchasable) return `Start ${TRIAL_DAYS}-day free trial`;
+  if (status !== 'ready' || !plan?.purchasable) return 'Loading plans…';
   if (plan.kind === 'lifetime') return 'Unlock forever';
   if (plan.trialDays) return `Start ${plan.trialDays}-day free trial`;
   return 'Subscribe';
@@ -289,12 +269,11 @@ function pricePer(plan: DisplayPlan): string {
 
 /** One line directly above the purchase button. Always includes the price once the store has answered. */
 export function reassurance(plan: DisplayPlan | null, status: OfferStatus): string {
-  if (status !== 'ready' || !plan?.purchasable) return 'Cancel anytime. The App Store confirms the final price.';
+  if (status === 'unavailable') return COPY.unavailable;
+  if (status !== 'ready' || !plan?.purchasable) return COPY.loadingPrices;
   if (plan.kind === 'lifetime') return `${plan.price} once. Yours to keep.`;
   const price = pricePer(plan);
-  const offer = plan.trialDays ? `${plan.trialDays} days free, then ${price}. Cancel anytime.` : `${price}. Cancel anytime.`;
-  if (!plan.priceIsLive) return `${offer} The App Store sheet has the final price.`;
-  return offer;
+  return plan.trialDays ? `${plan.trialDays} days free, then ${price}. Cancel anytime.` : `${price}. Cancel anytime.`;
 }
 
 export function legalCopy(plan: DisplayPlan | null): string {

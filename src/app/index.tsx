@@ -21,6 +21,7 @@ import { useDeviceView } from '../lib/orientation';
 import { SkyBannerAd } from '../components/ads/SkyBannerAd';
 import { AD_PLACEMENTS } from '../lib/ads/placements';
 import { useAds } from '../lib/ads/AdsProvider';
+import { showAdChoices } from '../lib/ads/consent';
 import { usePro } from '../lib/purchases';
 import { issObject, loadIssTle, makeSatrec } from '../sky/satellite';
 import { SkyCanvas, type SkyOptions } from '../sky/SkyCanvas';
@@ -40,7 +41,7 @@ export default function SkyScreen() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const { isPro, ready, openPaywall, unconfigured, devTogglePro, restore, manageSubscription } = usePro();
-  const { showInterstitial, showRewardedForUnlock } = useAds();
+  const { showInterstitial, showRewardedForUnlock, adChoices } = useAds();
   const { loaded: onboardedLoaded, onboarded } = useOnboarded();
   const { dismissed: paywallDismissed } = usePaywallSession();
   const { observer, source, permission: locPermission } = useObserver();
@@ -253,6 +254,12 @@ export default function SkyScreen() {
     },
     [isPro, openPaywall, showInterstitial],
   );
+
+  const watchRewardedAd = useCallback(async () => {
+    const result = await showRewardedForUnlock();
+    if (result === 'earned') Alert.alert('Pro unlocked', 'Pro sky tools are open for 24 hours.');
+    else if (result === 'unavailable') Alert.alert('No ad right now', 'Please try again in a few minutes.');
+  }, [showRewardedForUnlock]);
 
   const showCamera = camera && !!camPermission?.granted;
   const options: SkyOptions = {
@@ -467,7 +474,21 @@ export default function SkyScreen() {
                   <Text style={styles.settingLabel}>Rewarded unlock</Text>
                   <Text style={styles.settingHelp}>Optional ad: unlock Pro sky tools for 24 hours.</Text>
                 </View>
-                <Pill label="Watch ad" onPress={() => void showRewardedForUnlock()} />
+                <Pill label="Watch ad" onPress={() => void watchRewardedAd()} />
+              </View>
+            )}
+
+            {!isPro && adChoices && (
+              <View style={styles.settingRow}>
+                <Text style={styles.settingLabel}>Ad choices</Text>
+                <Pill
+                  label="Change"
+                  onPress={() => {
+                    setSettingsOpen(false);
+                    // The form cannot open until this sheet has closed.
+                    setTimeout(() => void showAdChoices().catch(() => {}), 600);
+                  }}
+                />
               </View>
             )}
 

@@ -8,6 +8,33 @@ export function isUserCancelled(error: unknown): boolean {
   return code.includes('cancel');
 }
 
+/** Ask to Buy and bank approval: the purchase is waiting, not failed. */
+export function isPendingApproval(error: unknown): boolean {
+  const code = String((error as { code?: unknown } | null)?.code ?? '').toLowerCase();
+  return code === 'pending' || code === 'deferred-payment';
+}
+
+export function isAlreadyOwned(error: unknown): boolean {
+  return String((error as { code?: unknown } | null)?.code ?? '').toLowerCase() === 'already-owned';
+}
+
+type OwnedPurchase = {
+  productId: string;
+  purchaseState?: string | null;
+  expirationDateIOS?: number | null;
+  revocationDateIOS?: number | null;
+};
+
+/** For purchases the store lists as active. It keeps a plan active in a billing grace period, past its expiry date. */
+export function isOwned(purchase: OwnedPurchase, skus: readonly string[]): boolean {
+  return skus.includes(purchase.productId) && purchase.purchaseState !== 'pending' && !purchase.revocationDateIOS;
+}
+
+/** For one incoming transaction, which may be an old one replayed: it must also not be expired. */
+export function grantsPro(purchase: OwnedPurchase, skus: readonly string[], now = Date.now()): boolean {
+  return isOwned(purchase, skus) && !(purchase.expirationDateIOS && purchase.expirationDateIOS <= now);
+}
+
 export function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('store timed out')), ms);

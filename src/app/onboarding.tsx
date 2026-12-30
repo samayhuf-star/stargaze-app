@@ -112,12 +112,12 @@ export default function Onboarding() {
   }, []);
 
   const step = ONBOARDING_STEPS[index];
+  const isPermissionStep = step?.id === 'location' || step?.id === 'sensors' || step?.id === 'notifications';
 
   const primaryLabel = (() => {
-    if (step?.id === 'location') return 'Enable location';
-    if (step?.id === 'sensors') return busy ? 'Continuing…' : 'Enable camera & motion';
-    if (step?.id === 'notifications') return 'Turn on sky alerts';
-    if (last) return 'Continue';
+    // App Review 5.1.1(iv): a screen before a system prompt says Continue and always leads to the prompt.
+    if (step?.id === 'sensors' && busy) return 'Continuing…';
+    if (isPermissionStep || last) return 'Continue';
     return 'Next';
   })();
 
@@ -234,10 +234,8 @@ export default function Onboarding() {
         <Pressable onPress={onPrimary} disabled={busy} style={({ pressed }) => [styles.button, (pressed || busy) && styles.pressed]} accessibilityRole="button">
           <Text style={styles.buttonText}>{primaryLabel}</Text>
         </Pressable>
-        {step?.id === 'notifications' || step?.id === 'location' || step?.id === 'sensors' ? (
-          <Pressable onPress={finish} hitSlop={10} accessibilityRole="button" style={styles.linkHit}>
-            <Text style={styles.link}>Not now</Text>
-          </Pressable>
+        {isPermissionStep ? (
+          <View style={styles.linkHit} />
         ) : index > 0 ? (
           <Pressable onPress={() => go(index - 1)} hitSlop={10} style={styles.linkHit}>
             <Text style={styles.link}>Back</Text>

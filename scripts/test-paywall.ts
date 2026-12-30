@@ -4,8 +4,6 @@ import app from '../app.json';
 import {
   BENEFITS,
   COPY,
-  FALLBACK_PRICE,
-  TRIAL_DAYS,
   buildPlans,
   ctaLabel,
   preferredPlan,
@@ -42,17 +40,16 @@ const standard = [
 // Placeholders before StoreKit answers, and when it doesn't.
 const loading = buildPlans([], 'loading');
 ok('loading shows the four standard plans', loading.map((p) => p.kind).join(',') === 'yearly,monthly,weekly,lifetime');
-ok('loading prices are the US list prices', loading.every((p) => p.kind !== 'custom' && p.price === FALLBACK_PRICE[p.kind]));
+ok('loading shows no price', loading.every((p) => p.price === '' && p.amount === null));
 ok('loading plans are not purchasable and carry no product id', loading.every((p) => !p.purchasable && p.productIdentifier === null));
-ok('loading subscriptions advertise the 7-day trial', loading.filter((p) => p.kind !== 'lifetime').every((p) => p.trialDays === TRIAL_DAYS));
-ok('loading lifetime has no trial', loading.find((p) => p.kind === 'lifetime')?.trialDays === null);
-ok('loading yearly is best value', loading.find((p) => p.kind === 'yearly')?.badge === 'Best value');
-ok('loading CTA is the free trial', ctaLabel(preferredPlan(loading), 'loading') === 'Start 7-day free trial');
+ok('loading promises no trial', loading.every((p) => p.trialDays === null) && !visibleCopy(loading, 'loading').join(' ').toLowerCase().includes('trial'));
+ok('loading has no best value badge', loading.every((p) => p.badge === null));
+ok('loading CTA waits for the store', ctaLabel(preferredPlan(loading), 'loading') === 'Loading plans…');
 
 const down = buildPlans([], 'unavailable');
-ok('unavailable keeps fallback prices and blocks purchase', down.every((p) => !p.purchasable && p.price === FALLBACK_PRICE[p.kind as keyof typeof FALLBACK_PRICE]));
+ok('unavailable shows no price and blocks purchase', down.every((p) => !p.purchasable && p.price === ''));
 ok('unavailable CTA retries', ctaLabel(preferredPlan(down), 'unavailable') === 'Try again');
-ok('unavailable does not state a charge', reassurance(preferredPlan(down), 'unavailable') === 'Cancel anytime. The App Store confirms the final price.');
+ok('unavailable does not state a charge', reassurance(preferredPlan(down), 'unavailable') === COPY.unavailable);
 
 // Live offering: product ids and localized prices are preserved.
 const live = buildPlans(standard, 'ready');
@@ -72,8 +69,7 @@ const euro = buildPlans([pkg('ANNUAL', 'com.samay.stargaze.yearly', '€29,99', 
 ok('localized price string wins', euro[0].price === '€29,99' && euro[0].priceIsLive);
 
 const missingPrice = buildPlans([pkg('WEEKLY', 'com.samay.stargaze.weekly', '  ', 2.99)], 'ready');
-ok('blank price string falls back for a configured weekly plan', missingPrice[0].price === '$2.99' && missingPrice[0].purchasable && !missingPrice[0].priceIsLive);
-ok('fallback reassurance points at the App Store sheet', reassurance(missingPrice[0], 'ready').includes('App Store sheet'));
+ok('a plan without a store price cannot be bought', missingPrice[0].price === '' && !missingPrice[0].purchasable);
 
 const customWeekly = buildPlans(
   [{ identifier: 'custom_week', packageType: 'CUSTOM', product: { identifier: 'com.samay.stargaze.weekly', priceString: '$2.99', price: 2.99, introPrice: intro(1, 'WEEK') } }],
