@@ -30,10 +30,10 @@ function EntitlementGuard() {
 }
 
 function AdsGate({ children }: { children: ReactNode }) {
-  const { isPro } = usePro();
+  const { isPro, refreshReward } = usePro();
   const { dismissed } = usePaywallSession();
   return (
-    <AdsProvider isPro={isPro} paywallDismissed={dismissed}>
+    <AdsProvider isPro={isPro} paywallDismissed={dismissed} onReward={refreshReward}>
       {children}
     </AdsProvider>
   );
@@ -57,6 +57,7 @@ export default function RootLayout() {
             <Stack.Screen name="index" />
             <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
             <Stack.Screen name="paywall" options={{ gestureEnabled: false, fullScreenGestureEnabled: false }} />
+            <Stack.Screen name="upgrade" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
             <Stack.Screen
               name="privacy"
               options={{ presentation: 'modal', headerShown: true, title: 'Privacy Policy', headerStyle: { backgroundColor: '#0A0F1F' }, headerTintColor: '#F5F8FF' }}

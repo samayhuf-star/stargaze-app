@@ -1,24 +1,42 @@
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
-let consentDone = false;
-
-/** ATT on iOS and UMP consent via Google Mobile Ads when native modules are available. */
-export async function ensureAdConsent(): Promise<void> {
-  if (consentDone || Platform.OS === 'web') return;
-  consentDone = true;
+/**
+ * Consent before ads: Google's consent form (UMP), then Apple's tracking prompt, then start the ads SDK.
+ * Returns true only when ads may be requested. A false result is safe to retry later.
+ */
+export async function prepareAds(): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  const { default: mobileAds, AdsConsent } = await import('react-native-google-mobile-ads');
+  let info;
   try {
-    if (Platform.OS === 'ios') {
-      const { requestTrackingPermissionsAsync } = await import('expo-tracking-transparency');
-      await requestTrackingPermissionsAsync();
-    }
-    const mobileAds = (await import('react-native-google-mobile-ads')).default;
-    const { AdsConsent, AdsConsentStatus } = await import('react-native-google-mobile-ads');
-    await mobileAds().initialize();
-    const info = await AdsConsent.requestInfoUpdate();
-    if (info.isConsentFormAvailable && info.status === AdsConsentStatus.REQUIRED) {
-      await AdsConsent.showForm();
-    }
+    info = await AdsConsent.gatherConsent();
   } catch (error) {
-    if (__DEV__) console.warn('Ad consent skipped', error);
+    // Offline or no form set up. Google keeps the answer from an earlier session.
+    if (__DEV__) console.warn('Ad consent update failed', error);
+    info = await AdsConsent.getConsentInfo();
   }
+  if (!info.canRequestAds) return false;
+
+  if (Platform.OS === 'ios') {
+    const { getTrackingPermissionsAsync, requestTrackingPermissionsAsync } = await import('expo-tracking-transparency');
+    if ((await getTrackingPermissionsAsync()).status === 'undetermined') {
+      // iOS drops the prompt silently unless the app is active, for example behind another system prompt.
+      if (AppState.currentState !== 'active') return false;
+      if ((await requestTrackingPermissionsAsync()).status === 'undetermined') return false;
+    }
+  }
+  await mobileAds().initialize();
+  return true;
+}
+
+/** True when the law where the user is requires a way to change the ad consent choice. */
+export async function adChoicesRequired(): Promise<boolean> {
+  const { AdsConsent, AdsConsentPrivacyOptionsRequirementStatus } = await import('react-native-google-mobile-ads');
+  const info = await AdsConsent.getConsentInfo();
+  return info.privacyOptionsRequirementStatus === AdsConsentPrivacyOptionsRequirementStatus.REQUIRED;
+}
+
+export async function showAdChoices(): Promise<void> {
+  const { AdsConsent } = await import('react-native-google-mobile-ads');
+  await AdsConsent.showPrivacyOptionsForm();
 }

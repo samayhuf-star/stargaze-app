@@ -83,7 +83,7 @@ export const ONBOARDING_STEPS: OnboardingStep[] = [
   {
     id: 'interests',
     title: 'What do you want to spot first?',
-    body: 'Pick a few topics and we will tune Tonight highlights and gentle reminders for you.',
+    body: 'Pick a few topics. You can explore everything else too.',
   },
   {
     id: 'experience',
@@ -98,7 +98,7 @@ export const ONBOARDING_STEPS: OnboardingStep[] = [
   {
     id: 'value_guide',
     title: 'Guided find & Tonight',
-    body: 'Search any object, follow arrows, and see rise and set times, ISS flyovers, and moon phase at a glance.',
+    body: 'Search any object, follow arrows, and open the Tonight planner for rise and set times. The planner and ISS flyovers are part of Pro.',
   },
   {
     id: 'value_night',
@@ -118,7 +118,7 @@ export const ONBOARDING_STEPS: OnboardingStep[] = [
   {
     id: 'notifications',
     title: 'Helpful sky alerts',
-    body: 'Up to two or three quiet pings a day: tonight’s highlights, bright ISS passes, and moon phase changes.',
+    body: 'If you allow notifications, Stargaze can send a short note when the sky is worth a look. You can turn them off in Settings.',
   },
 ];
 

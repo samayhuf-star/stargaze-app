@@ -58,6 +58,9 @@
     "test:hud": "tsx scripts/test-hud.ts",
     "test:planets": "tsx scripts/test-planets.ts",
     "prepare:data": "node scripts/prepare-data.mjs",
+    "test:iap-mapping": "tsx scripts/test-iap-mapping.ts",
+    "check:release": "node scripts/check-release-config.mjs",
+    "eas-build-pre-install": "node scripts/check-release-config.mjs",
     "lint": "expo lint"
   },
   "private": true

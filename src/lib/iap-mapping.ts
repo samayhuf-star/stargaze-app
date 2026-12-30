@@ -9,24 +9,17 @@ const PACKAGE_TYPE: Record<string, string> = {
   [PRODUCT_IDS.lifetime]: 'LIFETIME',
 };
 
+/** Free trial exactly as the store describes it. No offer from the store means no trial is shown. */
 function introFromSubscription(sub: ProductSubscription): RawIntro | null {
-  if (sub.platform === 'ios') {
-    const mode = sub.introductoryPricePaymentModeIOS;
-    const modeText = String(mode ?? '').toLowerCase();
-    if (!modeText.includes('free') && !modeText.includes('trial')) return null;
-    const units = Number(sub.introductoryPriceNumberOfPeriodsIOS ?? 0);
-    const period = sub.introductoryPriceSubscriptionPeriodIOS ?? 'DAY';
-    if (units <= 0) return { price: 0 };
-    return { price: 0, periodNumberOfUnits: units, periodUnit: period };
+  const offer = sub.subscriptionOffers?.find(
+    (o) => o.paymentMode === 'free-trial' && (sub.platform !== 'ios' || o.type === 'introductory'),
+  );
+  if (offer?.period) {
+    // StoreKit can describe one week as 1 x week or 7 x day, so multiply length by count.
+    const count = offer.periodCount ?? offer.numberOfPeriodsIOS ?? 1;
+    return { price: 0, periodNumberOfUnits: offer.period.value * Math.max(1, count), periodUnit: offer.period.unit };
   }
-  const offer = sub.subscriptionOffers?.[0] as { pricingPhases?: { priceAmountMicros?: number; billingPeriod?: { count?: number; unit?: string } }[] } | undefined;
-  const freePhase = offer?.pricingPhases?.find((p) => (p.priceAmountMicros ?? 1) === 0);
-  if (!freePhase) return { price: 0, periodNumberOfUnits: 7, periodUnit: 'DAY' };
-  return {
-    price: 0,
-    periodNumberOfUnits: freePhase.billingPeriod?.count ?? 7,
-    periodUnit: freePhase.billingPeriod?.unit ?? 'DAY',
-  };
+  return null;
 }
 
 function productToRaw(p: Product | ProductSubscription): RawPackage {
@@ -60,12 +53,12 @@ export function catalogToRawPackages(subs: ProductSubscription[], inApp: Product
   return ordered;
 }
 
-/** Trial eligibility when we cannot ask StoreKit directly (heuristic: unknown until purchase sheet). */
-export function defaultEligibility(ids: readonly string[]): Record<string, Eligibility> {
+/**
+ * Trial eligibility before the store answers. iOS starts at 'none' and shows a trial only after StoreKit
+ * confirms it for this Apple ID. Google Play lists only offers the account can use, so it starts at 'unknown'.
+ */
+export function defaultEligibility(ids: readonly string[], os: string): Record<string, Eligibility> {
   const out: Record<string, Eligibility> = {};
-  for (const id of ids) {
-    if (id === PRODUCT_IDS.lifetime) out[id] = 'none';
-    else out[id] = 'unknown';
-  }
+  for (const id of ids) out[id] = os === 'ios' || id === PRODUCT_IDS.lifetime ? 'none' : 'unknown';
   return out;
 }

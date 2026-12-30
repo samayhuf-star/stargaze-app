@@ -8,6 +8,32 @@ export function isUserCancelled(error: unknown): boolean {
   return code.includes('cancel');
 }
 
+/** Ask to Buy and bank approval: the purchase is waiting, not failed. */
+export function isPendingApproval(error: unknown): boolean {
+  const code = String((error as { code?: unknown } | null)?.code ?? '').toLowerCase();
+  return code === 'pending' || code === 'deferred-payment';
+}
+
+export function isAlreadyOwned(error: unknown): boolean {
+  return String((error as { code?: unknown } | null)?.code ?? '').toLowerCase() === 'already-owned';
+}
+
+type OwnedPurchase = {
+  productId: string;
+  purchaseState?: string | null;
+  expirationDateIOS?: number | null;
+  revocationDateIOS?: number | null;
+};
+
+/** True when this transaction itself proves Pro: one of our products, paid, not expired, not refunded. */
+export function grantsPro(purchase: OwnedPurchase, skus: readonly string[], now = Date.now()): boolean {
+  if (!skus.includes(purchase.productId)) return false;
+  if (purchase.purchaseState === 'pending') return false;
+  if (purchase.revocationDateIOS) return false;
+  if (purchase.expirationDateIOS && purchase.expirationDateIOS <= now) return false;
+  return true;
+}
+
 export function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('store timed out')), ms);

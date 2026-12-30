@@ -9,7 +9,7 @@ import {
   RewardedAdEventType,
 } from 'react-native-google-mobile-ads';
 import { peekAdRemoteConfig, loadAdRemoteConfig } from '../remote-config';
-import { ensureAdConsent } from './consent';
+import { adChoicesRequired, prepareAds } from './consent';
 import {
   canShowFullscreenAd,
   appOpenAdsEligible,
@@ -22,7 +22,10 @@ type AdsContextValue = {
   adsAllowed: boolean;
   showInterstitial: (placement: string) => Promise<boolean>;
   showAppOpen: (placement: string) => Promise<boolean>;
-  showRewardedForUnlock: () => Promise<boolean>;
+  /** 'unavailable' means no ad could be shown. */
+  showRewardedForUnlock: () => Promise<'earned' | 'closed' | 'unavailable'>;
+  /** Show the "Ad choices" row in Settings. */
+  adChoices: boolean;
   unitFor: (format: 'banner' | 'native') => string;
 };
 
@@ -32,65 +35,117 @@ type Props = {
   children: ReactNode;
   isPro: boolean;
   paywallDismissed: boolean;
+  onReward: () => Promise<void>;
 };
 
-const NO_AD_ROUTES = ['/onboarding', '/paywall'];
+const NO_AD_ROUTES = ['/onboarding', '/paywall', '/upgrade'];
+const LOAD_TIMEOUT_MS = 20_000;
 
-export function AdsProvider({ children, isPro, paywallDismissed }: Props) {
+type FullscreenAd = InterstitialAd | AppOpenAd | RewardedAd;
+
+/** Loads and shows one ad. Resolves when it closes, or with shown = false when none could be shown. */
+function presentAd(ad: FullscreenAd): Promise<{ shown: boolean; earned: boolean }> {
+  return new Promise((resolve) => {
+    let shown = false;
+    let earned = false;
+    let settled = false;
+    const unsubs: (() => void)[] = [];
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      unsubs.forEach((unsub) => unsub());
+      resolve({ shown, earned });
+    };
+    const timer = setTimeout(finish, LOAD_TIMEOUT_MS);
+    const show = () => {
+      if (settled) return;
+      clearTimeout(timer);
+      shown = true;
+      ad.show().catch(() => {
+        shown = false;
+        finish();
+      });
+    };
+    // CLOSED and ERROR are the same on every ad type; the library's union type cannot be called directly.
+    const common = ad as InterstitialAd;
+    unsubs.push(common.addAdEventListener(AdEventType.CLOSED, finish));
+    unsubs.push(common.addAdEventListener(AdEventType.ERROR, () => {
+      shown = false;
+      finish();
+    }));
+    if (ad instanceof RewardedAd) {
+      unsubs.push(ad.addAdEventListener(RewardedAdEventType.LOADED, show));
+      unsubs.push(ad.addAdEventListener(RewardedAdEventType.EARNED_REWARD, () => {
+        earned = true;
+      }));
+    } else {
+      unsubs.push(ad.addAdEventListener(AdEventType.LOADED, show));
+    }
+    if (ad.loaded) show();
+    else ad.load();
+  });
+}
+
+export function AdsProvider({ children, isPro, paywallDismissed, onReward }: Props) {
   const pathname = usePathname();
-  const [ready] = useState(true);
+  const [ready, setReady] = useState(false);
+  const [adChoices, setAdChoices] = useState(false);
+  const preparing = useRef(false);
   const interstitialRef = useRef<InterstitialAd | null>(null);
   const appOpenRef = useRef<AppOpenAd | null>(null);
   const rewardedRef = useRef<RewardedAd | null>(null);
 
-  const adsAllowed =
+  const eligible =
     !isPro && paywallDismissed && !NO_AD_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`));
+  const adsAllowed = eligible && ready;
 
+  // Ask for consent only when ads are about to be used, never for Pro users or during onboarding.
   useEffect(() => {
-    if (Platform.OS === 'web') return;
-    const bootstrapUnits = peekAdRemoteConfig().units;
-    interstitialRef.current = InterstitialAd.createForAdRequest(bootstrapUnits.interstitial);
-    appOpenRef.current = AppOpenAd.createForAdRequest(bootstrapUnits.appOpen);
-    rewardedRef.current = RewardedAd.createForAdRequest(bootstrapUnits.rewarded);
-    void (async () => {
-      await ensureAdConsent();
-      await loadAdRemoteConfig();
-      const { units } = peekAdRemoteConfig();
-      interstitialRef.current = InterstitialAd.createForAdRequest(units.interstitial);
-      appOpenRef.current = AppOpenAd.createForAdRequest(units.appOpen);
-      rewardedRef.current = RewardedAd.createForAdRequest(units.rewarded);
-    })();
-  }, []);
+    if (Platform.OS === 'web' || !eligible || ready) return;
+    let alive = true;
+    const prepare = async () => {
+      if (preparing.current) return;
+      preparing.current = true;
+      try {
+        const allowed = await prepareAds();
+        if (allowed) {
+          const { units } = await loadAdRemoteConfig();
+          interstitialRef.current = InterstitialAd.createForAdRequest(units.interstitial);
+          appOpenRef.current = AppOpenAd.createForAdRequest(units.appOpen);
+          rewardedRef.current = RewardedAd.createForAdRequest(units.rewarded);
+          setReady(true);
+        }
+        setAdChoices(await adChoicesRequired());
+      } catch (error) {
+        if (__DEV__) console.warn('Ads not started', error);
+      } finally {
+        preparing.current = false;
+      }
+    };
+    // Let the closing paywall finish its animation, or iOS may not show the prompt.
+    const timer = setTimeout(() => alive && void prepare(), 800);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setTimeout(() => alive && void prepare(), 800);
+    });
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, [eligible, ready]);
 
   const showFullscreen = useCallback(
     async (ad: InterstitialAd | AppOpenAd | null, placement: string): Promise<boolean> => {
-      if (!adsAllowed || !ready || !ad) return false;
+      if (!adsAllowed || !ad) return false;
       const cfg = peekAdRemoteConfig();
       if (!canShowFullscreenAd(cfg.fullscreenCooldownMs, cfg.fullscreenSessionCap)) return false;
-      return new Promise((resolve) => {
-        let shown = false;
-        const closeUnsub = ad.addAdEventListener(AdEventType.CLOSED, () => {
-          closeUnsub();
-          if (shown) recordFullscreenShown();
-          resolve(shown);
-        });
-        const fail = () => {
-          closeUnsub();
-          resolve(false);
-        };
-        ad.addAdEventListener(AdEventType.ERROR, fail);
-        ad.addAdEventListener(AdEventType.LOADED, () => {
-          ad.show()
-            .then(() => {
-              shown = true;
-              if (__DEV__) console.log('ad_placement', placement);
-            })
-            .catch(fail);
-        });
-        ad.load();
-      });
+      if (__DEV__) console.log('ad_placement', placement);
+      const { shown } = await presentAd(ad);
+      if (shown) recordFullscreenShown();
+      return shown;
     },
-    [adsAllowed, ready],
+    [adsAllowed],
   );
 
   const showInterstitial = useCallback(
@@ -106,36 +161,25 @@ export function AdsProvider({ children, isPro, paywallDismissed }: Props) {
     [showFullscreen],
   );
 
-  const showRewardedForUnlock = useCallback(async (): Promise<boolean> => {
-    if (!adsAllowed || !ready || !rewardedRef.current) return false;
-    const ad = rewardedRef.current;
-    return new Promise<boolean>((resolve) => {
-      let earned = false;
-      const rewardUnsub = ad.addAdEventListener(RewardedAdEventType.EARNED_REWARD, () => {
-        earned = true;
-      });
-      const closeUnsub = ad.addAdEventListener(AdEventType.CLOSED, async () => {
-        rewardUnsub();
-        closeUnsub();
-        if (earned) await setRewardedUnlockHours(24);
-        resolve(earned);
-      });
-      ad.addAdEventListener(AdEventType.ERROR, () => resolve(false));
-      ad.addAdEventListener(AdEventType.LOADED, () => {
-        ad.show().catch(() => resolve(false));
-        if (__DEV__) console.log('ad_placement', AD_PLACEMENTS.rewarded24hUnlock);
-      });
-      ad.load();
-    });
-  }, [adsAllowed, ready]);
+  const showRewardedForUnlock = useCallback(async () => {
+    if (!adsAllowed || !rewardedRef.current) return 'unavailable' as const;
+    const { shown, earned } = await presentAd(rewardedRef.current);
+    if (!shown) return 'unavailable' as const;
+    // Without this, the return from the ad would open an app-open ad straight away.
+    recordFullscreenShown();
+    if (!earned) return 'closed' as const;
+    await setRewardedUnlockHours(24);
+    await onReward();
+    return 'earned' as const;
+  }, [adsAllowed, onReward]);
 
   useEffect(() => {
-    if (!adsAllowed || !ready) return;
+    if (!adsAllowed) return;
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') void showAppOpen(AD_PLACEMENTS.skyResumeAppOpen);
     });
     return () => sub.remove();
-  }, [adsAllowed, ready, showAppOpen]);
+  }, [adsAllowed, showAppOpen]);
 
   const value = useMemo<AdsContextValue>(
     () => ({
@@ -143,9 +187,10 @@ export function AdsProvider({ children, isPro, paywallDismissed }: Props) {
       showInterstitial,
       showAppOpen,
       showRewardedForUnlock,
+      adChoices,
       unitFor: (format) => peekAdRemoteConfig().units[format],
     }),
-    [adsAllowed, showInterstitial, showAppOpen, showRewardedForUnlock],
+    [adsAllowed, showInterstitial, showAppOpen, showRewardedForUnlock, adChoices],
   );
 
   return <AdsContext.Provider value={value}>{children}</AdsContext.Provider>;

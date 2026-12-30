@@ -68,6 +68,9 @@ ok('paywall headline and palette are unchanged', paywallCopy.includes('See the f
 ok('purchases use expo-iap', purchases.includes('requestPurchase') && purchases.includes("PRO_ENTITLEMENT = 'pro'"));
 ok('hud amber is distinct from the paywall blue', NV.accent !== COLORS.accent && NV.bg === '#05070E' && NV.raised === '#0A0F1F');
 
+ok('permission screens say Continue and cannot be skipped', !onboarding.includes('Not now') && !onboarding.includes('Enable location') && onboarding.includes('isPermissionStep'));
+ok('in-app paywall is a route, so it opens above modal screens', layout.includes('name="upgrade"') && purchases.includes("router.push('/upgrade')") && !purchases.includes('<Modal'));
+
 const forbidden = [/\bartificial intelligence\b/i, /\bmedical\b/i, /\bdiagnos/i, /\btherapy\b/i, /\btreatment\b/i, /\bAI\b/];
 for (const [name, text] of [
   ['onboarding copy', [...ONBOARDING_STEPS.flatMap((slide) => [slide.title, slide.body]), ...ONBOARDING_PERMISSIONS.flatMap((item) => [item.name, item.why])].join('\n')],

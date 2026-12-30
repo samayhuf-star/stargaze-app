@@ -35,5 +35,9 @@ Configure these product IDs in App Store Connect and Google Play (subscriptions 
 
 ## Expo / EAS
 
-- `app.json` → `owner` is `krosz-ios`.
-- `extra.eas.projectId` is unchanged (`0c2d74e9-045e-4171-813e-9912426a9c2c`). Confirm in the Expo dashboard that this project belongs to the **krosz-ios** account before shipping builds.
+- `app.json` → `owner` is `rizwiz-enterprices` and `extra.eas.projectId` is `81213a4f-6512-4243-af34-be009dd5c44e`.
+- `eas.json` uses a remote build number. The project was moved, so check that its iOS counter is above every build in App Store Connect before using EAS.
+
+## Release check
+
+`npm run check:release` stops a release build when a config file or ID is missing. The TestFlight workflow and EAS both run it.
