@@ -19,7 +19,7 @@ import {
   setCatalogPackages,
 } from './iap-catalog-cache';
 import { ALL_SKUS, IN_APP_SKUS, PRODUCT_IDS, SUBSCRIPTION_SKUS } from './products';
-import { STORE_TIMEOUT_MS, grantsPro, isAlreadyOwned, isPendingApproval, isUserCancelled, storeCanSell, withTimeout } from './purchase-guard';
+import { STORE_TIMEOUT_MS, grantsPro, isAlreadyOwned, isOwned, isPendingApproval, isUserCancelled, storeCanSell, withTimeout } from './purchase-guard';
 import type { Eligibility, OfferStatus, RawPackage } from './paywall';
 
 export const PRO_ENTITLEMENT = 'pro';
@@ -75,7 +75,7 @@ async function lookupEligibility(subs: readonly ProductSubscription[]): Promise<
 
 async function ownsPro(): Promise<boolean> {
   const purchases = await getAvailablePurchases({ onlyIncludeActiveItemsIOS: true });
-  return purchases.some((purchase) => grantsPro(purchase, ALL_SKUS));
+  return purchases.some((purchase) => isOwned(purchase, ALL_SKUS));
 }
 
 function ProProviderInner({ children }: { children: ReactNode }) {

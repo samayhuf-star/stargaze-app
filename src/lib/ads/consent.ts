@@ -7,16 +7,19 @@ import { AppState, Platform } from 'react-native';
 export async function prepareAds(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
   const { default: mobileAds, AdsConsent } = await import('react-native-google-mobile-ads');
-  let info;
+  let canRequestAds = false;
   try {
-    info = await AdsConsent.gatherConsent();
+    canRequestAds = (await AdsConsent.gatherConsent()).canRequestAds;
   } catch (error) {
-    // Offline or no form set up. Google keeps the answer from an earlier session.
+    // Offline, or no message published in AdMob. Google keeps the answer from an earlier session.
     if (__DEV__) console.warn('Ad consent update failed', error);
-    info = await AdsConsent.getConsentInfo();
+    canRequestAds = await AdsConsent.getConsentInfo().then(
+      (info) => info.canRequestAds,
+      () => false,
+    );
   }
-  if (!info.canRequestAds) return false;
 
+  // Apple's prompt does not depend on Google's answer: the app declares tracking, so it must always ask.
   if (Platform.OS === 'ios') {
     const { getTrackingPermissionsAsync, requestTrackingPermissionsAsync } = await import('expo-tracking-transparency');
     if ((await getTrackingPermissionsAsync()).status === 'undetermined') {
@@ -25,6 +28,7 @@ export async function prepareAds(): Promise<boolean> {
       if ((await requestTrackingPermissionsAsync()).status === 'undetermined') return false;
     }
   }
+  if (!canRequestAds) return false;
   await mobileAds().initialize();
   return true;
 }

@@ -25,13 +25,14 @@ type OwnedPurchase = {
   revocationDateIOS?: number | null;
 };
 
-/** True when this transaction itself proves Pro: one of our products, paid, not expired, not refunded. */
+/** For purchases the store lists as active. It keeps a plan active in a billing grace period, past its expiry date. */
+export function isOwned(purchase: OwnedPurchase, skus: readonly string[]): boolean {
+  return skus.includes(purchase.productId) && purchase.purchaseState !== 'pending' && !purchase.revocationDateIOS;
+}
+
+/** For one incoming transaction, which may be an old one replayed: it must also not be expired. */
 export function grantsPro(purchase: OwnedPurchase, skus: readonly string[], now = Date.now()): boolean {
-  if (!skus.includes(purchase.productId)) return false;
-  if (purchase.purchaseState === 'pending') return false;
-  if (purchase.revocationDateIOS) return false;
-  if (purchase.expirationDateIOS && purchase.expirationDateIOS <= now) return false;
-  return true;
+  return isOwned(purchase, skus) && !(purchase.expirationDateIOS && purchase.expirationDateIOS <= now);
 }
 
 export function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {

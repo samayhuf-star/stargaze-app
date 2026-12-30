@@ -2,7 +2,7 @@ import type { Product, ProductSubscription } from 'expo-iap';
 import { catalogToRawPackages, defaultEligibility } from '../src/lib/iap-mapping';
 import { buildPlans } from '../src/lib/paywall';
 import { ALL_SKUS, PRODUCT_IDS, SUBSCRIPTION_SKUS } from '../src/lib/products';
-import { grantsPro, isAlreadyOwned, isPendingApproval, isUserCancelled } from '../src/lib/purchase-guard';
+import { grantsPro, isAlreadyOwned, isOwned, isPendingApproval, isUserCancelled } from '../src/lib/purchase-guard';
 
 let failed = 0;
 const ok = (name: string, cond: boolean, info = '') => {
@@ -34,6 +34,8 @@ ok('a paid plan unlocks Pro', grantsPro({ ...bought, expirationDateIOS: now + 1 
 ok('lifetime unlocks Pro', grantsPro({ productId: PRODUCT_IDS.lifetime, purchaseState: 'purchased' }, ALL_SKUS, now));
 ok('a pending purchase does not', !grantsPro({ ...bought, purchaseState: 'pending' }, ALL_SKUS, now));
 ok('an expired plan does not', !grantsPro({ ...bought, expirationDateIOS: now - 1 }, ALL_SKUS, now));
+ok('a plan in a billing grace period stays Pro', isOwned({ ...bought, expirationDateIOS: now - 1 }, ALL_SKUS));
+ok('a refunded purchase is not owned', !isOwned({ ...bought, revocationDateIOS: now - 1 }, ALL_SKUS));
 ok('a refunded purchase does not', !grantsPro({ ...bought, revocationDateIOS: now - 1 }, ALL_SKUS, now));
 ok('an unknown product does not', !grantsPro({ ...bought, productId: 'other' }, ALL_SKUS, now));
 
